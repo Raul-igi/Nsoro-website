@@ -60,6 +60,8 @@ urlpatterns = [
     path("api/admin/orders/<int:pk>/status/", orders_admin.OrderStatus.as_view()),
     path("api/admin/shipping/", orders_admin.ShippingList.as_view()),
     path("api/admin/shipping/<int:pk>/", orders_admin.ShippingDetail.as_view()),
+    # Sales dashboard.
+    path("api/admin/dashboard/", orders_admin.Dashboard.as_view()),
 ]
 
 # In development only, let Django serve uploaded product images itself.

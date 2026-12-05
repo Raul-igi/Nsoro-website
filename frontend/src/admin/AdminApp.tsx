@@ -10,6 +10,7 @@ import { Navigate, NavLink, Route, Routes } from "react-router";
 import { CloseIcon, MenuIcon } from "../components/icons";
 import "./admin.css";
 import { api, type Owner } from "./api";
+import { DashboardPage } from "./DashboardPage";
 import { DeliveryPage } from "./DeliveryPage";
 import { LoginPage } from "./LoginPage";
 import { OrderDetailPage } from "./OrderDetailPage";
@@ -67,14 +68,12 @@ export default function AdminApp() {
   return (
     <AdminLayout owner={session.owner} onLogout={logout}>
       <Routes>
-        {/* /admin opens on the products list until the dashboard exists. */}
-        <Route index element={<Navigate to="products" replace />} />
+        {/* /admin opens on the dashboard. Addresses are written in full, so they
+            work from any page. */}
+        <Route index element={<Navigate to="/admin/dashboard" replace />} />
         <Route path="products" element={<ProductsPage />} />
         <Route path="products/:id" element={<ProductEditPage />} />
-        <Route
-          path="dashboard"
-          element={<ComingSoon title="Dashboard" phase={4} />}
-        />
+        <Route path="dashboard" element={<DashboardPage />} />
         <Route path="orders" element={<OrdersPage />} />
         <Route path="orders/:id" element={<OrderDetailPage />} />
         <Route path="delivery" element={<DeliveryPage />} />
@@ -86,7 +85,7 @@ export default function AdminApp() {
           path="content"
           element={<ComingSoon title="Site content" phase={5} />}
         />
-        <Route path="*" element={<Navigate to="products" replace />} />
+        <Route path="*" element={<Navigate to="/admin/dashboard" replace />} />
       </Routes>
     </AdminLayout>
   );
@@ -94,7 +93,7 @@ export default function AdminApp() {
 
 // The portal's sections, in sidebar order. `ready` marks the ones built so far.
 const SECTIONS = [
-  { to: "dashboard", label: "Dashboard", ready: false },
+  { to: "dashboard", label: "Dashboard", ready: true },
   { to: "products", label: "Products", ready: true },
   { to: "orders", label: "Orders", ready: true },
   { to: "delivery", label: "Delivery", ready: true },

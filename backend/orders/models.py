@@ -96,7 +96,8 @@ class Order(models.Model):
     display_currency = models.CharField(max_length=3, blank=True)
 
     # Payment, filled in once Paystack confirms it.
-    paid_at = models.DateTimeField(null=True, blank=True)
+    # Indexed: the sales dashboard looks orders up by when they were paid.
+    paid_at = models.DateTimeField(null=True, blank=True, db_index=True)
     payment_channel = models.CharField(max_length=30, blank=True)  # e.g. "card"
     # Whether the bought pieces were taken out of stock (done once, when paid), so
     # cancelling or returning knows whether to put them back.

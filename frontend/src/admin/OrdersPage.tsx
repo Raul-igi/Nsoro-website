@@ -3,7 +3,7 @@
 // "All" leaves out orders still awaiting payment (unfinished checkouts); they have
 // their own tab at the end.
 import { useEffect, useState } from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import {
   api,
   countryName,
@@ -29,7 +29,15 @@ const FILTERS: { value: OrderStatus | ""; label: string }[] = [
 ];
 
 export function OrdersPage() {
-  const [filter, setFilter] = useState<OrderStatus | "">("");
+  // The tab to start on can come from the address, e.g. /admin/orders?status=paid
+  // (the dashboard's to-do links use this).
+  const [params] = useSearchParams();
+  const [filter, setFilter] = useState<OrderStatus | "">(() => {
+    const wanted = params.get("status") ?? "";
+    return FILTERS.some((f) => f.value === wanted)
+      ? (wanted as OrderStatus | "")
+      : "";
+  });
   const [search, setSearch] = useState("");
   const [page, setPage] = useState<OrderPage | null>(null);
   const [error, setError] = useState("");

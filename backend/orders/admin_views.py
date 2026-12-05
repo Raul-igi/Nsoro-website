@@ -8,6 +8,7 @@ The admin portal's orders and delivery API (owner login required):
 - POST  /api/admin/orders/<id>/status/  move the order to its next step
 - GET/POST         /api/admin/shipping/       delivery options (list, add)
 - PATCH/DELETE     /api/admin/shipping/<id>/  change or remove one
+- GET   /api/admin/dashboard/?period=30d  the sales dashboard's figures
 """
 
 from django.db.models import Count, Q
@@ -17,6 +18,7 @@ from rest_framework.permissions import IsAdminUser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from .dashboard import PERIODS, dashboard
 from .models import Order, ShippingOption
 from .serializers import (
     COUNTRY_CODES,
@@ -118,3 +120,14 @@ class ShippingDetail(generics.RetrieveUpdateDestroyAPIView):
     permission_classes = [IsAdminUser]
     serializer_class = ShippingOptionSerializer
     queryset = ShippingOption.objects.all()
+
+
+# The sales dashboard's figures for a period: 7d, 30d (the default), 90d or 12m.
+class Dashboard(APIView):
+    permission_classes = [IsAdminUser]
+
+    def get(self, request):
+        period = request.query_params.get("period", "30d")
+        if period not in PERIODS:
+            period = "30d"
+        return Response(dashboard(period))
