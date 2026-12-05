@@ -39,16 +39,31 @@ beforeEach(() => {
 });
 
 describe("welcome page", () => {
-  // The welcome page shows the campaign headline and a Discover button into the shop.
-  it("shows the headline and links Discover to the shop", async () => {
+  // The welcome page shows the owner's headline and button (from Site content), and
+  // the button leads into the shop.
+  it("shows the owner's headline and button", async () => {
     await renderAt("/");
     expect(
-      screen.getByRole("heading", { name: "Gorillas Must Be Aliens" }),
+      await screen.findByRole("heading", { name: "New Season" }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Discover" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Enter" })).toHaveAttribute(
       "href",
       "/shop",
     );
+  });
+
+  // The owner's announcement bar shows at the top; closing it hides it.
+  it("shows the announcement bar until it's closed", async () => {
+    sessionStorage.clear();
+    await renderAt("/");
+    const message = await screen.findByRole("link", {
+      name: "Free delivery in Nairobi",
+    });
+    expect(message).toHaveAttribute("href", "/shop");
+    await userEvent.click(
+      screen.getByRole("button", { name: "Close announcement" }),
+    );
+    expect(screen.queryByText("Free delivery in Nairobi")).toBeNull();
   });
 
   // The hamburger opens the menu, which lists the shop pages.
@@ -219,5 +234,48 @@ describe("checkout", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("Order NS1001")).toBeInTheDocument();
     expect(useCart.getState().lines).toHaveLength(0);
+  });
+});
+
+describe("info pages", () => {
+  // Contact lists only the ways to get in touch the owner filled in, as links.
+  it("shows the owner's contact details", async () => {
+    await renderAt("/contact");
+    expect(
+      await screen.findByRole("link", { name: "+254712345678" }),
+    ).toHaveAttribute("href", "https://wa.me/254712345678");
+    expect(screen.getByRole("link", { name: "@nsorohq" })).toBeInTheDocument();
+    expect(screen.queryByText("Phone")).toBeNull();
+  });
+
+  // Policies skips any section the owner left empty.
+  it("shows the owner's policies", async () => {
+    await renderAt("/policies");
+    expect(
+      await screen.findByText("Orders leave in 2 days."),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Returns" })).toBeNull();
+  });
+
+  // Track my order: a wrong email isn't found; the right one shows the steps.
+  it("finds an order by its number and email", async () => {
+    await renderAt("/track");
+    const user = userEvent.setup();
+    await user.type(screen.getByPlaceholderText("Order number"), "NS1001");
+    await user.type(screen.getByPlaceholderText("Email"), "x@example.com");
+    await user.click(screen.getByRole("button", { name: "Find my order" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "We couldn't find it.",
+    );
+
+    await user.clear(screen.getByPlaceholderText("Email"));
+    await user.type(screen.getByPlaceholderText("Email"), "ama@example.com");
+    await user.click(screen.getByRole("button", { name: "Find my order" }));
+    expect(
+      await screen.findByText("DHL", { exact: false }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("On its way", { selector: "strong" }),
+    ).toBeInTheDocument();
   });
 });

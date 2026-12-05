@@ -27,21 +27,39 @@
       }
     </style>
 
-    <!-- Welcome page only: start downloading the full-screen welcome photo right now,
-         at the same time as the site's code, instead of waiting for the code to run
-         first. Other pages skip this so they don't download a photo they won't show. -->
+    <!-- Start fetching the shop's content (welcome headline and photo, contact details,
+         announcement bar...) right now, at the same time as the site's code, instead
+         of waiting for the code to run first. The code picks up this same request
+         (src/store/content.ts). The admin portal and checkout don't need it.
+         On the welcome page, as soon as the content arrives, start downloading the
+         full-screen photo it names (the owner's upload, or the built-in photo), so
+         the photo is usually ready before the code has even finished loading. -->
     <script>
-      if (location.pathname === "/") {
-        const preload = document.createElement("link");
-        preload.rel = "preload";
-        preload.as = "image";
-        // Same choice of sizes as the welcome photo itself (WelcomePage.tsx).
-        preload.href = "/photos/ED248529-xl.webp";
-        preload.imageSrcset =
-          "/photos/ED248529.webp 1280w, /photos/ED248529-xl.webp 1800w";
-        preload.imageSizes = "100vw";
-        preload.fetchPriority = "high";
-        document.head.appendChild(preload);
+      // (Inside { } so its names stay private to this script.)
+      {
+        const path = location.pathname;
+        if (!path.startsWith("/admin") && !path.startsWith("/checkout")) {
+          window.__nsoroContent = fetch("/api/shop/content/")
+            .then((r) => (r.ok ? r.json() : null))
+            .catch(() => null);
+          if (path === "/") {
+            window.__nsoroContent.then((content) => {
+              // The same choice of sizes as the welcome photo itself (WelcomePage.tsx).
+              const photo = (content && content.welcome.photo) || {
+                large: "/photos/ED248529.webp",
+                xl: "/photos/ED248529-xl.webp",
+              };
+              const preload = document.createElement("link");
+              preload.rel = "preload";
+              preload.as = "image";
+              preload.href = photo.xl;
+              preload.imageSrcset = `${photo.large} 1280w, ${photo.xl} 1800w`;
+              preload.imageSizes = "100vw";
+              preload.fetchPriority = "high";
+              document.head.appendChild(preload);
+            });
+          }
+        }
       }
     </script>
   </head>

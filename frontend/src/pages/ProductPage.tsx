@@ -172,7 +172,7 @@ function ProductView({ product, colorwayId, onPickColour }: ViewProps) {
           details card: the card plus its gaps takes 428px on the right, so the picture
           may use the page width minus that amount on both sides (at most 520px, and
           never smaller than 220px). */}
-          <div className="flex flex-col items-center pt-20 lg:pt-0">
+          <div className="flex flex-col items-center pt-[calc(5rem+var(--announce-h))] lg:pt-0">
             {colorway.images.map((image, index) => (
               <div
                 key={image.large}
@@ -366,7 +366,7 @@ function SwipeGallery({
   }
 
   return (
-    <div className="pt-20">
+    <div className="pt-[calc(5rem+var(--announce-h))]">
       {/* The row of pictures. snap-x/snap-center make each picture settle in the
           middle; the scrollbar is hidden, and overscroll-x-contain keeps a swipe at
           the ends from moving the whole page. */}

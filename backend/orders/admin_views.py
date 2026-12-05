@@ -9,17 +9,24 @@ The admin portal's orders and delivery API (owner login required):
 - GET/POST         /api/admin/shipping/       delivery options (list, add)
 - PATCH/DELETE     /api/admin/shipping/<id>/  change or remove one
 - GET   /api/admin/dashboard/?period=30d  the sales dashboard's figures
+- GET   /api/admin/customers/          customers (?q=search, ?subscribed=1,
+                                        ?sort=recent|spent|orders), 50 per page
+- GET   /api/admin/customers/export/   the same list as a CSV spreadsheet file
+- GET   /api/admin/customers/<id>/     one customer with their orders
+- PATCH /api/admin/customers/<id>/     save the owner's private note about them
 """
 
 from django.db.models import Count, Q
+from django.shortcuts import get_object_or_404
 from rest_framework import generics, status
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import IsAdminUser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from .customers import customer_list, customer_row, customers_csv
 from .dashboard import PERIODS, dashboard
-from .models import Order, ShippingOption
+from .models import Customer, Order, ShippingOption
 from .serializers import (
     COUNTRY_CODES,
     OrderDetailSerializer,
@@ -131,3 +138,72 @@ class Dashboard(APIView):
         if period not in PERIODS:
             period = "30d"
         return Response(dashboard(period))
+
+
+# The search, filter and sort the customer list and its download share, read from the
+# address (?q=ann&subscribed=1&sort=spent).
+def customers_for(request):
+    params = request.query_params
+    return customer_list(
+        search=params.get("q", ""),
+        subscribed=params.get("subscribed") == "1",
+        sort=params.get("sort", "recent"),
+    )
+
+
+# Up to 50 customers per page.
+class CustomerPages(PageNumberPagination):
+    page_size = 50
+
+
+# The customer list, plus how many customers there are in all and how many agreed to
+# marketing emails (for the page's summary line).
+class CustomerList(APIView):
+    permission_classes = [IsAdminUser]
+
+    def get(self, request):
+        customers = customers_for(request)
+        pages = CustomerPages()
+        page = pages.paginate_queryset(customers, request, view=self)
+        response = pages.get_paginated_response([customer_row(c) for c in page])
+        everyone = customer_list()
+        response.data["total"] = everyone.count()
+        response.data["subscribed_total"] = everyone.filter(subscribed=True).count()
+        return response
+
+
+# The customer list as a spreadsheet file (with the same search and filter).
+class CustomerExport(APIView):
+    permission_classes = [IsAdminUser]
+
+    def get(self, request):
+        return customers_csv(customers_for(request))
+
+
+# One customer: their details, figures, private note and every order they placed
+# (newest first). PATCH {"note": "..."} saves the note.
+class CustomerDetail(APIView):
+    permission_classes = [IsAdminUser]
+
+    def get(self, request, pk):
+        return Response(self.details(pk))
+
+    def patch(self, request, pk):
+        customer = get_object_or_404(Customer, pk=pk)
+        customer.note = str(request.data.get("note", ""))[:5000]
+        customer.save(update_fields=["note"])
+        return Response(self.details(pk))
+
+    # The customer's row from the list (so the figures match it), plus note and orders.
+    def details(self, pk):
+        customer = get_object_or_404(customer_list(), pk=pk)
+        orders = (
+            customer.orders.exclude(status=Order.Status.PENDING)
+            .annotate(item_count=Count("items"))
+            .order_by("-created_at")
+        )
+        return {
+            **customer_row(customer),
+            "note": customer.note,
+            "order_list": OrderListSerializer(orders, many=True).data,
+        }

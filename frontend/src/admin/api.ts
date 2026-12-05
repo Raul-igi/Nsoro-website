@@ -124,6 +124,7 @@ export interface Order {
   reference: string; // the Paystack payment reference
   status: OrderStatus;
   next_steps: OrderStatus[]; // the steps it can move to from here
+  customer: number | null; // the customer's id (their page is /admin/customers/<id>)
   customer_name: string;
   email: string;
   marketing_opt_in: boolean;
@@ -150,6 +151,55 @@ export interface Order {
   items: OrderItem[];
   events: OrderEvent[];
   created_at: string;
+  updated_at: string;
+}
+
+// One customer in the customer list: everyone who ordered with one email address.
+// Name, phone, country and marketing choice come from their latest order.
+export interface CustomerSummary {
+  id: number;
+  email: string;
+  name: string;
+  phone: string;
+  country: string;
+  subscribed: boolean; // agreed to marketing emails (on their latest order)
+  orders: number;
+  spent_kes: number; // real sales only (not cancelled or returned)
+  first_order: string;
+  last_order: string;
+}
+
+// The customer list also says how many customers there are, and how many agreed to
+// marketing emails.
+export interface CustomerPage extends Page<CustomerSummary> {
+  total: number;
+  subscribed_total: number;
+}
+
+// One customer's page: their figures, the owner's private note and their orders.
+export interface Customer extends CustomerSummary {
+  note: string;
+  order_list: OrderSummary[];
+}
+
+// The shop's editable content, as the Site content page reads and saves it.
+export interface SiteContent {
+  welcome_headline: string;
+  welcome_button: string;
+  welcome_photo_url: string | null; // null: the shop's built-in photo
+  welcome_photo_alt: string;
+  contact_intro: string;
+  contact_email: string;
+  contact_phone: string;
+  contact_whatsapp: string;
+  instagram: string;
+  contact_hours: string;
+  shipping_policy: string;
+  returns_policy: string;
+  privacy_policy: string;
+  announcement_on: boolean;
+  announcement_text: string;
+  announcement_link: string;
   updated_at: string;
 }
 
@@ -271,6 +321,16 @@ const shortDate = new Intl.DateTimeFormat("en-GB", {
 });
 export function formatDate(iso: string) {
   return shortDate.format(new Date(iso));
+}
+
+// Format a day on its own, with the year, e.g. "5 Dec 2026".
+const dayDate = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+});
+export function formatDay(iso: string) {
+  return dayDate.format(new Date(iso));
 }
 
 // Format a Kenyan shilling amount, e.g. "KES 36,445".

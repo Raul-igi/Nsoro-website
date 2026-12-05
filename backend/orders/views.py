@@ -6,6 +6,8 @@ The shop's checkout API: open to everyone.
 - POST /api/shop/orders/<reference>/confirm/ after paying: check with Paystack, and
                                             show the order on the thank-you page
 - POST /api/shop/paystack/webhook/          Paystack's own "payment succeeded" call
+- POST /api/shop/track/                     "Track my order": order number + email in,
+                                            the order's progress out
 """
 
 import json
@@ -24,7 +26,7 @@ from rest_framework.views import APIView
 
 from . import paystack
 from .models import Order, ShippingOption
-from .serializers import COUNTRY_CODES, CheckoutSerializer, public_order
+from .serializers import COUNTRY_CODES, CheckoutSerializer, public_order, tracked_order
 from .services import CheckoutError, create_order, options_for, record_payment
 
 logger = logging.getLogger(__name__)
@@ -32,12 +34,21 @@ logger = logging.getLogger(__name__)
 
 # Limits for the public order addresses, so nobody can flood them: 20 checkouts and
 # 60 confirmations a minute from one address is far more than a real customer needs.
+# Order tracking allows 10 tries a minute, so order numbers and emails can't be
+# guessed at speed. Each limit has its own name (scope), so each keeps its own count.
 class CheckoutThrottle(AnonRateThrottle):
+    scope = "checkout"
     rate = "20/min"
 
 
 class ConfirmThrottle(AnonRateThrottle):
+    scope = "confirm"
     rate = "60/min"
+
+
+class TrackThrottle(AnonRateThrottle):
+    scope = "track"
+    rate = "10/min"
 
 
 # The delivery options and the countries they cover. If any option covers "every
@@ -162,3 +173,30 @@ def paystack_webhook(request):
                 # Paystack retries webhooks that fail, so ask it to try again later.
                 return HttpResponse(status=503)
     return HttpResponse(status=200)
+
+
+# "Track my order": the customer types their order number and the email they used.
+# Both must match, so knowing one order number isn't enough to see someone's order.
+# Every miss gets the same answer, so it doesn't reveal which part was wrong.
+class TrackView(APIView):
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    throttle_classes = [TrackThrottle]
+
+    def post(self, request):
+        number = str(request.data.get("number", "")).strip().upper().lstrip("#")
+        email = str(request.data.get("email", "")).strip()
+        order = (
+            Order.objects.filter(number=number, email__iexact=email)
+            .exclude(status=Order.Status.PENDING)
+            .prefetch_related("items", "events")
+            .first()
+            if number and email
+            else None
+        )
+        if order is None:
+            return Response(
+                {"detail": "We couldn't find an order with that number and email."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        return Response(tracked_order(order))

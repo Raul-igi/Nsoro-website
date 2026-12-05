@@ -1,6 +1,7 @@
 // Made-up shop data for the tests, in the same shape the backend sends
 // (see backend/shop/views.py). The tests use this instead of a real backend.
 import type { Product } from "../data/products";
+import type { ShopContent } from "../store/content";
 
 // A photo entry with made-up file addresses.
 function image(name: string, alt: string) {
@@ -119,5 +120,53 @@ export const TEST_CONFIRMED_ORDER = {
   subtotal: 280,
   shipping: 5,
   total: 285,
+  totalKes: 37050,
+};
+
+// The owner's site content, with the announcement bar switched on.
+export const TEST_CONTENT: ShopContent = {
+  welcome: {
+    headline: "New Season",
+    button: "Enter",
+    photo: null,
+    alt: "Model in the quilted set",
+  },
+  contact: {
+    intro: "Write to us any time.",
+    email: "hello@example.com",
+    phone: "",
+    whatsapp: "+254712345678",
+    instagram: "nsorohq",
+    hours: "",
+  },
+  policies: {
+    shipping: "Orders leave in 2 days.",
+    returns: "",
+    privacy: "We keep your details safe.",
+  },
+  announcement: { text: "Free delivery in Nairobi", link: "/shop" },
+};
+
+// A shipped order, as "Track my order" receives it.
+export const TEST_TRACKED_ORDER = {
+  number: "NS1001",
+  status: "shipped",
+  placedAt: "2026-12-01T10:00:00Z",
+  steps: [
+    { status: "paid", at: "2026-12-01T10:00:00Z" },
+    { status: "shipped", at: "2026-12-03T10:00:00Z" },
+  ],
+  carrier: "DHL",
+  trackingNumber: "JD0001",
+  shippingName: "Kenya delivery",
+  items: [
+    {
+      name: "Quilted overshirt set",
+      colorway: "Black",
+      size: "M",
+      quantity: 1,
+      image: "",
+    },
+  ],
   totalKes: 37050,
 };

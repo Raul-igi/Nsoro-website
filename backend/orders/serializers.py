@@ -85,6 +85,40 @@ def public_order(order, payment_state):
     }
 
 
+# The order as "Track my order" shows it: where it is, when each step happened, the
+# tracking details once shipped, and what's in it. The timeline's written messages are
+# left out (they can hold the owner's private notes); only each step and its date are
+# shown. The address isn't included either.
+def tracked_order(order):
+    reached = {}
+    for event in order.events.all():
+        reached.setdefault(event.status, event.created_at)
+    return {
+        "number": order.number,
+        "status": order.status,
+        "placedAt": order.paid_at or order.created_at,
+        "steps": [
+            {"status": step, "at": reached[step]}
+            for step in ("paid", "packed", "shipped", "delivered", "cancelled", "returned")
+            if step in reached
+        ],
+        "carrier": order.carrier,
+        "trackingNumber": order.tracking_number,
+        "shippingName": order.shipping_name,
+        "items": [
+            {
+                "name": item.product_name,
+                "colorway": item.colorway_name,
+                "size": item.size,
+                "quantity": item.quantity,
+                "image": item.image,
+            }
+            for item in order.items.all()
+        ],
+        "totalKes": order.total_kes,
+    }
+
+
 # A delivery option, for the portal's Delivery page (read and edit).
 class ShippingOptionSerializer(serializers.ModelSerializer):
     class Meta:
@@ -169,6 +203,8 @@ class OrderDetailSerializer(serializers.ModelSerializer):
             "id",
             "number",
             "reference",
+            # The customer's id, so the order page can link to their customer page.
+            "customer",
             "status",
             "next_steps",
             "customer_name",

@@ -10,6 +10,9 @@ import { Navigate, NavLink, Route, Routes } from "react-router";
 import { CloseIcon, MenuIcon } from "../components/icons";
 import "./admin.css";
 import { api, type Owner } from "./api";
+import { ContentPage } from "./ContentPage";
+import { CustomerDetailPage } from "./CustomerDetailPage";
+import { CustomersPage } from "./CustomersPage";
 import { DashboardPage } from "./DashboardPage";
 import { DeliveryPage } from "./DeliveryPage";
 import { LoginPage } from "./LoginPage";
@@ -77,28 +80,23 @@ export default function AdminApp() {
         <Route path="orders" element={<OrdersPage />} />
         <Route path="orders/:id" element={<OrderDetailPage />} />
         <Route path="delivery" element={<DeliveryPage />} />
-        <Route
-          path="customers"
-          element={<ComingSoon title="Customers" phase={5} />}
-        />
-        <Route
-          path="content"
-          element={<ComingSoon title="Site content" phase={5} />}
-        />
+        <Route path="customers" element={<CustomersPage />} />
+        <Route path="customers/:id" element={<CustomerDetailPage />} />
+        <Route path="content" element={<ContentPage />} />
         <Route path="*" element={<Navigate to="/admin/dashboard" replace />} />
       </Routes>
     </AdminLayout>
   );
 }
 
-// The portal's sections, in sidebar order. `ready` marks the ones built so far.
+// The portal's sections, in sidebar order.
 const SECTIONS = [
-  { to: "dashboard", label: "Dashboard", ready: true },
-  { to: "products", label: "Products", ready: true },
-  { to: "orders", label: "Orders", ready: true },
-  { to: "delivery", label: "Delivery", ready: true },
-  { to: "customers", label: "Customers", ready: false },
-  { to: "content", label: "Site content", ready: false },
+  { to: "dashboard", label: "Dashboard" },
+  { to: "products", label: "Products" },
+  { to: "orders", label: "Orders" },
+  { to: "delivery", label: "Delivery" },
+  { to: "customers", label: "Customers" },
+  { to: "content", label: "Site content" },
 ];
 
 // The frame around every portal page: the sidebar (a slide-in panel on phones) and
@@ -158,8 +156,7 @@ function AdminLayout({
           </button>
         </div>
 
-        {/* Section links. Sections still to come are marked "Soon". The addresses are
-            written in full (/admin/orders), so they work from any page, including
+        {/* Section links. The addresses are written in full (/admin/orders), so they work from any page, including
             deeper ones like /admin/orders/12; the link stays highlighted there too. */}
         <nav aria-label="Admin sections" className="flex flex-col gap-1">
           {SECTIONS.map((section) => (
@@ -174,11 +171,6 @@ function AdminLayout({
               }
             >
               {section.label}
-              {!section.ready && (
-                <span className="font-mono text-[0.6875rem] uppercase opacity-60">
-                  Soon
-                </span>
-              )}
             </NavLink>
           ))}
         </nav>
@@ -210,20 +202,6 @@ function AdminLayout({
 
       {/* The chosen page. */}
       <main className="min-w-0 px-4 py-6 sm:px-8 lg:py-10">{children}</main>
-    </div>
-  );
-}
-
-// A placeholder for sections that come in later phases.
-function ComingSoon({ title, phase }: { title: string; phase: number }) {
-  return (
-    <div className="mx-auto max-w-5xl">
-      <h1 className="text-3xl font-bold uppercase [font-stretch:115%]">
-        {title}
-      </h1>
-      <div className="admin-card mt-6 text-slate">
-        This section is coming in phase {phase} of the admin portal.
-      </div>
     </div>
   );
 }

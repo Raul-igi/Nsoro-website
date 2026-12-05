@@ -43,6 +43,13 @@
 /* Page basics: font, smooth text, and the default text colour (set by the background).
    font-size 90% makes every text size (and rem-based spacing) about 10% smaller than
    the browser default, which keeps the whole store a little more compact. */
+/* --announce-h: the height of the announcement bar across the top of the shop (0
+   while it's hidden). The header and the pages' top spacing add it, so nothing ends
+   up under the bar. Set by AnnouncementBar.tsx. */
+:root {
+  --announce-h: 0px;
+}
+
 html {
   font-size: 90%;
   font-family: var(--font-sans);
@@ -159,6 +166,28 @@ body {
   &:hover,
   &:focus-visible {
     background-color: rgb(255 255 255 / 0.8);
+  }
+}
+
+/* glass-input: a text box on a dark frosted-glass card (e.g. "Track my order").
+   See-through white with a white border that brightens when the box is in use, white
+   text, and roomy padding so the text never sits near the edges. */
+@utility glass-input {
+  width: 100%;
+  border: 1px solid rgb(255 255 255 / 0.35);
+  border-radius: 0.75rem;
+  background-color: rgb(255 255 255 / 0.08);
+  padding: 0.85rem 1rem;
+  font-size: 1rem;
+  color: rgb(255 255 255);
+  transition: border-color 0.15s ease;
+
+  &::placeholder {
+    color: rgb(255 255 255 / 0.55);
+  }
+  &:focus {
+    outline: none;
+    border-color: rgb(255 255 255 / 0.9);
   }
 }
 

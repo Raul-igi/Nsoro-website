@@ -5,6 +5,7 @@ How the pieces fit together:
 - A ShippingOption is one way of delivering (e.g. "Nairobi delivery", $5), offered
   to a list of countries. An option with no countries is offered everywhere that
   has no option of its own ("rest of the world").
+- A Customer is everyone who used one email address at checkout.
 - An Order is one customer's purchase: their contact and address, the delivery
   chosen, the money (in US dollars, plus the Kenyan shilling amount actually
   charged), and where it is in its journey (awaiting payment, paid, packed...).
@@ -39,6 +40,27 @@ class ShippingOption(models.Model):
         return self.name
 
 
+# One customer: everyone who checks out with the same email address (in any mix of
+# capital letters) is the same customer. Shoppers don't have logins; this row lets
+# the owner see a customer's orders together and keep private notes about them.
+# Their name, phone and country come from their latest order.
+class Customer(models.Model):
+    # Always saved in small letters, so "Ann@x.com" and "ann@x.com" match.
+    email = models.EmailField(unique=True)
+    # Private notes for the owner (customers never see them).
+    note = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return self.email
+
+    # The customer with this email, created the first time they check out.
+    @classmethod
+    def for_email(cls, email):
+        customer, _ = cls.objects.get_or_create(email=email.strip().lower())
+        return customer
+
+
 # A fresh, hard-to-guess payment reference for Paystack, e.g. "nso_3f9c1a...".
 # It also lets the customer's thank-you page find their order, so it must be secret.
 def new_reference():
@@ -63,6 +85,11 @@ class Order(models.Model):
     reference = models.CharField(max_length=40, unique=True, default=new_reference)
     status = models.CharField(
         max_length=10, choices=Status.choices, default=Status.PENDING, db_index=True
+    )
+
+    # Who ordered (every order is linked to its customer, found by email).
+    customer = models.ForeignKey(
+        Customer, related_name="orders", null=True, blank=True, on_delete=models.SET_NULL
     )
 
     # Contact.

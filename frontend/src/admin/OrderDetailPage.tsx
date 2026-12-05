@@ -260,6 +260,15 @@ export function OrderDetailPage() {
                 ? "Agreed to emails about new drops"
                 : "Didn't sign up for marketing emails"}
             </p>
+            {/* Their customer page: all their orders and a note about them. */}
+            {order.customer && (
+              <Link
+                to={`/admin/customers/${order.customer}`}
+                className="mt-3 inline-block text-sm font-medium hover:underline"
+              >
+                All orders from this customer →
+              </Link>
+            )}
           </Card>
 
           <Card title="Deliver to">
@@ -316,8 +325,14 @@ function BackLink() {
   );
 }
 
-// A white card with a small heading.
-function Card({ title, children }: { title: string; children: ReactNode }) {
+// A white card with a small heading (also used by the customer page).
+export function Card({
+  title,
+  children,
+}: {
+  title: string;
+  children: ReactNode;
+}) {
   return (
     <section className="admin-card">
       <h2 className="admin-label mb-3">{title}</h2>

@@ -38,12 +38,13 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "rest_framework",
     "corsheaders",
-    # Our own apps: the owner login, the product catalogue, the public shop API, and
-    # checkout with orders.
+    # Our own apps: the owner login, the product catalogue, the public shop API,
+    # checkout with orders, and the shop's editable content.
     "accounts",
     "catalog",
     "shop",
     "orders",
+    "content",
 ]
 
 # Middleware: code that runs on every request, in order.

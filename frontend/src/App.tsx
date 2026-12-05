@@ -8,7 +8,8 @@
 // has finished loading and the browser is idle, the shop and product pages are
 // fetched quietly in the background, so tapping "Discover" still feels instant.
 import { lazy, Suspense, useEffect } from "react";
-import { Outlet, Route, Routes } from "react-router";
+import { Navigate, Outlet, Route, Routes } from "react-router";
+import { AnnouncementBar } from "./components/AnnouncementBar";
 import { CartPanel } from "./components/CartPanel";
 import { ColorField } from "./components/ColorField";
 import { Header } from "./components/Header";
@@ -43,8 +44,8 @@ const ContactPage = lazy(() =>
 const PoliciesPage = lazy(() =>
   loadInfo().then((m) => ({ default: m.PoliciesPage })),
 );
-const AccountPage = lazy(() =>
-  loadInfo().then((m) => ({ default: m.AccountPage })),
+const TrackOrderPage = lazy(() =>
+  loadInfo().then((m) => ({ default: m.TrackOrderPage })),
 );
 const NotFoundPage = lazy(() =>
   loadInfo().then((m) => ({ default: m.NotFoundPage })),
@@ -70,13 +71,15 @@ function usePrefetchNextPages() {
   }, []);
 }
 
-// The frame around every shop page: background, header, cart, then the page itself.
+// The frame around every shop page: background, the owner's announcement bar (when
+// it's switched on), header, cart, then the page itself.
 // While an on-demand page is still downloading (a split second), the coloured
 // background and header stay on screen instead of a blank page.
 function ShopLayout() {
   return (
     <>
       <ColorField />
+      <AnnouncementBar />
       <Header />
       <CartPanel />
       <Suspense fallback={null}>
@@ -100,7 +103,9 @@ function App() {
         <Route path="lookbook" element={<LookbookPage />} />
         <Route path="contact" element={<ContactPage />} />
         <Route path="policies" element={<PoliciesPage />} />
-        <Route path="account" element={<AccountPage />} />
+        <Route path="track" element={<TrackOrderPage />} />
+        {/* The old Account page's address leads to Track my order. */}
+        <Route path="account" element={<Navigate to="/track" replace />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
 

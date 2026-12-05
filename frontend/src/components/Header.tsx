@@ -1,11 +1,13 @@
 // Header: sits across the top of every shop page (layout from the "update 1" inspo).
 // Left: the hamburger button that slides the menu in from the left.
 // Centre: the Nsoro logo, which goes back to the welcome page.
-// Right: the account icon and the bag with the number of items in the cart.
+// Right: the "Track my order" icon and the bag with the number of items in the cart.
+// When the announcement bar is showing, the header sits just below it.
 import { useEffect } from "react";
 import { Link } from "react-router";
 import { MENU_LINKS } from "../config/store";
 import { useCatalog } from "../data/products";
+import { useShopContent } from "../store/content";
 import { countItems, useCart } from "../store/cart";
 import { useCurrency } from "../store/currency";
 import { useUi } from "../store/ui";
@@ -29,7 +31,7 @@ export function Header() {
 
   return (
     <>
-      <header className="pointer-events-none fixed inset-x-0 top-0 z-30 grid grid-cols-[1fr_auto_1fr] items-center px-3 py-3 sm:px-6 sm:py-5">
+      <header className="pointer-events-none fixed inset-x-0 top-(--announce-h) z-30 grid grid-cols-[1fr_auto_1fr] items-center px-3 py-3 sm:px-6 sm:py-5">
         {/* Left: hamburger menu button. */}
         <div className="pointer-events-auto flex">
           <button
@@ -56,10 +58,11 @@ export function Header() {
           <span className="logo-mark block h-5 w-28 sm:h-7 sm:w-40" />
         </Link>
 
-        {/* Right: account and cart. */}
+        {/* Right: track my order, and the cart. */}
         <div className="pointer-events-auto flex justify-end gap-1">
-          {/* Account link. Customer accounts aren't built yet; the page says so. */}
-          <Link to="/account" aria-label="Account" className={iconButton}>
+          {/* Track my order (shoppers don't have accounts; this finds an order by its
+              number and email). */}
+          <Link to="/track" aria-label="Track my order" className={iconButton}>
             <PersonIcon />
           </Link>
 
@@ -92,6 +95,21 @@ export function Header() {
 function MenuDrawer() {
   const { menuOpen, setMenuOpen } = useUi();
   const close = () => setMenuOpen(false);
+  // The menu's links, plus Instagram at the end when the owner has set a username
+  // (Site content page in the admin portal).
+  const instagram = useShopContent()?.contact.instagram;
+  const links = [
+    ...MENU_LINKS,
+    ...(instagram
+      ? [
+          {
+            label: "Instagram",
+            to: `https://www.instagram.com/${instagram}/`,
+            external: true,
+          },
+        ]
+      : []),
+  ];
 
   // Close the menu with the Escape key.
   useEffect(() => {
@@ -139,10 +157,10 @@ function MenuDrawer() {
             (Archivo at normal width, medium weight, capitals with wide letter spacing),
             just a little larger so they're easy to tap. */}
         <ul className="mt-8 flex flex-col gap-5 text-base font-medium tracking-[0.12em] uppercase">
-          {MENU_LINKS.map((link) => (
+          {links.map((link) => (
             <li key={link.label}>
               {/* Outside links (Instagram) open in a new tab; shop pages stay in this one. */}
-              {"external" in link ? (
+              {link.external ? (
                 <a
                   href={link.to}
                   target="_blank"

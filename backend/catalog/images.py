@@ -43,6 +43,18 @@ def check_upload(upload):
     return None
 
 
+# One web copy of an opened photo: at most `width` pixels wide (a photo that's already
+# smaller is never enlarged), saved as WebP at the given quality. Used for product
+# photos and for the welcome photo.
+def resized_webp(picture, width, quality):
+    target = min(width, picture.width)
+    height = round(picture.height * target / picture.width)
+    copy = picture.resize((target, height), Image.Resampling.LANCZOS)
+    buffer = BytesIO()
+    copy.save(buffer, "WEBP", quality=quality, method=6)
+    return ContentFile(buffer.getvalue())
+
+
 # Make the small, medium and large WebP copies of a ProductImage's original photo and
 # save them on it. Photos are turned upright first (phones store rotation separately).
 def make_web_copies(product_image):
@@ -52,14 +64,10 @@ def make_web_copies(product_image):
         stem = Path(product_image.original.name).stem
         folder = f"products/{product_image.colorway.product_id}"
         for field, width, quality in SIZES:
-            # Never enlarge a photo that's already smaller than the target width.
-            target = min(width, picture.width)
-            height = round(picture.height * target / picture.width)
-            copy = picture.resize((target, height), Image.Resampling.LANCZOS)
-            buffer = BytesIO()
-            copy.save(buffer, "WEBP", quality=quality, method=6)
             getattr(product_image, field).save(
-                f"{folder}/{stem}-{field}.webp", ContentFile(buffer.getvalue()), save=False
+                f"{folder}/{stem}-{field}.webp",
+                resized_webp(picture, width, quality),
+                save=False,
             )
     product_image.original.close()
     product_image.save(update_fields=["small", "medium", "large"])

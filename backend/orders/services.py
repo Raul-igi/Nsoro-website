@@ -21,7 +21,7 @@ from catalog.models import Product, StockLevel
 from shop.rates import current_rates
 
 from . import emails
-from .models import Order, OrderEvent, OrderItem, ShippingOption
+from .models import Customer, Order, OrderEvent, OrderItem, ShippingOption
 
 logger = logging.getLogger(__name__)
 
@@ -131,6 +131,7 @@ def create_order(data):
     total = subtotal + option.price_usd
     rate = kes_rate()
     order = Order.objects.create(
+        customer=Customer.for_email(data["email"]),
         email=data["email"],
         marketing_opt_in=data["marketing_opt_in"],
         phone=data["phone"],

@@ -42,7 +42,7 @@ export function CartPanel() {
       <section
         role="dialog"
         aria-label="Cart"
-        className="glass-solid fixed top-16 right-4 z-30 flex max-h-[calc(100dvh-6rem)] w-[calc(100vw-2rem)] flex-col rounded-2xl sm:top-20 sm:right-6 sm:w-[380px]"
+        className="glass-solid fixed top-[calc(4rem+var(--announce-h))] right-4 z-30 flex max-h-[calc(100dvh-6rem)] w-[calc(100vw-2rem)] flex-col rounded-2xl sm:top-[calc(5rem+var(--announce-h))] sm:right-6 sm:w-[380px]"
       >
         {/* Title row with the close button. */}
         <div className="mx-5 flex items-center justify-between border-b border-ink/15 py-4">

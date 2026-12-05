@@ -34,7 +34,7 @@ export function LookbookPage() {
   }, [open, photos.length]);
 
   return (
-    <main className="px-4 pt-28 pb-20 sm:px-8 sm:pt-32">
+    <main className="px-4 pt-[calc(7rem+var(--announce-h))] pb-20 sm:px-8 sm:pt-[calc(8rem+var(--announce-h))]">
       {/* Title and a short line, with a way back into the shop. */}
       <header className="mb-10 max-w-xl">
         <h1 className="text-4xl font-bold uppercase [font-stretch:125%] sm:text-5xl">

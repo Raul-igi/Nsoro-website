@@ -120,6 +120,8 @@ def test_checkout_creates_order(shop, setup):
     assert order.number == f"NS{1000 + order.pk}"
     assert order.total_usd == 105  # $100 shirt + $5 Kenya delivery
     assert order.total_kes == 13650  # 105 x 130
+    # The order is linked to its customer, found by email in small letters.
+    assert order.customer.email == order.email.lower()
     assert response.json()["paymentUrl"].endswith(order.reference)
     assert setup == [(order.reference, 13650, "https://shop.example/checkout/complete")]
     # Nothing leaves the stock until the order is paid.
