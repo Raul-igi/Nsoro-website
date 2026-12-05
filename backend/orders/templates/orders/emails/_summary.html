@@ -1,0 +1,19 @@
+{% comment %}
+The order summary used in several emails: each piece with its colour, size and
+price, then the delivery, the total, and the amount charged in Kenyan shillings.
+{% endcomment %}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:20px 0;border-top:1px solid #e3e8ee;">
+  {% for item in items %}
+  <tr>
+    <td style="padding:10px 0;border-bottom:1px solid #e3e8ee;">
+      <strong>{{ item.name }}</strong><br>
+      <span style="color:#5c6672;font-size:13px;">{{ item.variant }} &middot; Qty {{ item.quantity }}</span>
+    </td>
+    <td align="right" style="padding:10px 0;border-bottom:1px solid #e3e8ee;">{{ item.total }}</td>
+  </tr>
+  {% endfor %}
+  <tr><td style="padding:10px 0 2px;">Subtotal</td><td align="right" style="padding:10px 0 2px;">{{ subtotal }}</td></tr>
+  <tr><td style="padding:2px 0;">Delivery ({{ order.shipping_name }})</td><td align="right" style="padding:2px 0;">{{ shipping }}</td></tr>
+  <tr><td style="padding:8px 0 0;font-weight:bold;">Total</td><td align="right" style="padding:8px 0 0;font-weight:bold;">{{ total }}</td></tr>
+  <tr><td colspan="2" style="padding:2px 0 0;color:#5c6672;font-size:13px;">Charged {{ total_kes }}</td></tr>
+</table>

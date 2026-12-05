@@ -1,0 +1,31 @@
+{% comment %}
+The shared frame of every order email: a plain paper background, the NSORO name at
+the top and a short footer. Email apps ignore most modern styling, so everything is
+written as simple tables with the styles on each element.
+{% endcomment %}<!DOCTYPE html>
+<html lang="en">
+<body style="margin:0;padding:0;background:#f5f7fa;color:#1d2024;font-family:Helvetica,Arial,sans-serif;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f5f7fa;">
+    <tr>
+      <td align="center" style="padding:32px 16px;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border:1px solid #e3e8ee;border-radius:14px;">
+          {# The brand name across the top. #}
+          <tr>
+            <td style="padding:28px 28px 8px;font-size:22px;font-weight:bold;letter-spacing:4px;">NSORO</td>
+          </tr>
+          {# Each email's own content. #}
+          <tr>
+            <td style="padding:8px 28px 28px;font-size:15px;line-height:1.55;">
+              {% block content %}{% endblock %}
+            </td>
+          </tr>
+        </table>
+        {# Footer. #}
+        <p style="margin:16px 0 0;font-size:12px;color:#5c6672;">
+          <a href="{{ shop_url }}" style="color:#5c6672;">nsoro</a>
+        </p>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>

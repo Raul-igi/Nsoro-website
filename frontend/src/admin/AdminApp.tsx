@@ -10,7 +10,10 @@ import { Navigate, NavLink, Route, Routes } from "react-router";
 import { CloseIcon, MenuIcon } from "../components/icons";
 import "./admin.css";
 import { api, type Owner } from "./api";
+import { DeliveryPage } from "./DeliveryPage";
 import { LoginPage } from "./LoginPage";
+import { OrderDetailPage } from "./OrderDetailPage";
+import { OrdersPage } from "./OrdersPage";
 import { ProductEditPage } from "./ProductEditPage";
 import { ProductsPage } from "./ProductsPage";
 
@@ -72,10 +75,9 @@ export default function AdminApp() {
           path="dashboard"
           element={<ComingSoon title="Dashboard" phase={4} />}
         />
-        <Route
-          path="orders"
-          element={<ComingSoon title="Orders" phase={3} />}
-        />
+        <Route path="orders" element={<OrdersPage />} />
+        <Route path="orders/:id" element={<OrderDetailPage />} />
+        <Route path="delivery" element={<DeliveryPage />} />
         <Route
           path="customers"
           element={<ComingSoon title="Customers" phase={5} />}
@@ -94,7 +96,8 @@ export default function AdminApp() {
 const SECTIONS = [
   { to: "dashboard", label: "Dashboard", ready: false },
   { to: "products", label: "Products", ready: true },
-  { to: "orders", label: "Orders", ready: false },
+  { to: "orders", label: "Orders", ready: true },
+  { to: "delivery", label: "Delivery", ready: true },
   { to: "customers", label: "Customers", ready: false },
   { to: "content", label: "Site content", ready: false },
 ];
@@ -156,12 +159,14 @@ function AdminLayout({
           </button>
         </div>
 
-        {/* Section links. Sections still to come are marked "Soon". */}
+        {/* Section links. Sections still to come are marked "Soon". The addresses are
+            written in full (/admin/orders), so they work from any page, including
+            deeper ones like /admin/orders/12; the link stays highlighted there too. */}
         <nav aria-label="Admin sections" className="flex flex-col gap-1">
           {SECTIONS.map((section) => (
             <NavLink
               key={section.to}
-              to={section.to}
+              to={`/admin/${section.to}`}
               onClick={() => setMenuOpen(false)}
               className={({ isActive }) =>
                 `flex items-center justify-between rounded-lg px-3 py-2 text-[0.9375rem] ${

@@ -38,10 +38,12 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "rest_framework",
     "corsheaders",
-    # Our own apps: the owner login, the product catalogue, and the public shop API.
+    # Our own apps: the owner login, the product catalogue, the public shop API, and
+    # checkout with orders.
     "accounts",
     "catalog",
     "shop",
+    "orders",
 ]
 
 # Middleware: code that runs on every request, in order.
@@ -144,3 +146,40 @@ CSRF_TRUSTED_ORIGINS = CORS_ALLOWED_ORIGINS
 # here (e.g. COUNTRY_HEADER=CF-IPCountry for Cloudflare). Left empty, the shop uses the
 # time zone the visitor's browser reports instead.
 COUNTRY_HEADER = env("COUNTRY_HEADER", default="")
+
+# The shop's own address (the React site). Paystack sends customers back to it after
+# paying, and emails link to it. On the live site this is the real domain.
+FRONTEND_URL = env("FRONTEND_URL", default="http://localhost:5173").rstrip("/")
+
+# Paystack (M-Pesa and card payments). The secret key comes from the Paystack
+# dashboard: a test key (sk_test_...) while building, the live key only on the real
+# shop. Empty means checkout can't take payments yet.
+PAYSTACK_SECRET_KEY = env("PAYSTACK_SECRET_KEY", default="")
+
+# Emails (order receipts and notes). EMAIL_URL names the sending service, e.g.
+# smtp+tls://resend:<api key>@smtp.resend.com:587 for Resend. Without it, emails are
+# printed in the backend's terminal instead of being sent.
+_email = environ.Env.email_url_config(env("EMAIL_URL", default="") or "consolemail://")
+MAILERS = {
+    "default": {
+        "BACKEND": _email["EMAIL_BACKEND"],
+        # Connection details for a real sending service (not needed for the terminal).
+        "OPTIONS": (
+            {
+                "host": _email.get("EMAIL_HOST", ""),
+                "port": _email.get("EMAIL_PORT") or 587,
+                "username": _email.get("EMAIL_HOST_USER", ""),
+                "password": _email.get("EMAIL_HOST_PASSWORD", ""),
+                "use_tls": _email.get("EMAIL_USE_TLS", False),
+                "use_ssl": _email.get("EMAIL_USE_SSL", False),
+                "timeout": 10,  # seconds to wait for the email service
+            }
+            if _email["EMAIL_BACKEND"].endswith("smtp.EmailBackend")
+            else {}
+        ),
+    }
+}
+# Who emails come from, and where "new order" notes go (empty: every owner account's
+# email address).
+DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="Nsoro <orders@localhost>")
+OWNER_EMAIL = env("OWNER_EMAIL", default="")

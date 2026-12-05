@@ -1,0 +1,5 @@
+{% comment %}The order summary, in plain text.{% endcomment %}{% for item in items %}- {{ item.name }} ({{ item.variant }}) x{{ item.quantity }}: {{ item.total }}
+{% endfor %}
+Subtotal: {{ subtotal }}
+Delivery ({{ order.shipping_name }}): {{ shipping }}
+Total: {{ total }} (charged {{ total_kes }})

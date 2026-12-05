@@ -1,0 +1,11 @@
+{% extends "orders/emails/base.html" %}
+{% comment %}The customer's receipt, sent once their payment is confirmed.{% endcomment %}
+{% block content %}
+<h1 style="margin:0 0 8px;font-size:20px;">Thank you, {{ order.first_name }}.</h1>
+<p style="margin:0;">Your order <strong>{{ order.number }}</strong> is paid and we're getting it ready. We'll email you again when it ships.</p>
+{% include "orders/emails/_summary.html" %}
+{# Where it's going. #}
+<p style="margin:0 0 4px;font-size:12px;letter-spacing:1px;text-transform:uppercase;color:#5c6672;">Delivering to</p>
+<p style="margin:0;">{% for line in address %}{{ line }}<br>{% endfor %}</p>
+<p style="margin:20px 0 0;color:#5c6672;font-size:13px;">Questions? Just reply to this email.</p>
+{% endblock %}

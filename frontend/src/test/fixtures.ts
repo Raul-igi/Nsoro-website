@@ -87,3 +87,37 @@ export const TEST_CURRENCY = {
   rates: { USD: 1, KES: 130 },
   updated: "2026-12-05T00:00:00Z",
 };
+
+// Two made-up delivery options: one for Kenya, one for everywhere else.
+export const TEST_SHIPPING = {
+  countries: ["GB", "KE"],
+  optionsByCountry: { GB: [2], KE: [1] },
+  options: [
+    { id: 1, name: "Kenya delivery", detail: "1 to 2 days", price: 5 },
+    { id: 2, name: "Worldwide", detail: "5 to 10 days", price: 30 },
+  ],
+};
+
+// A paid order, as the thank-you page receives it after Paystack confirms payment.
+export const TEST_CONFIRMED_ORDER = {
+  number: "NS1001",
+  status: "paid",
+  paymentState: "paid",
+  email: "ama@example.com",
+  firstName: "Ama",
+  items: [
+    {
+      name: "Quilted overshirt set",
+      colorway: "Black",
+      size: "M",
+      quantity: 1,
+      price: 280,
+      image: "",
+    },
+  ],
+  shippingName: "Kenya delivery",
+  subtotal: 280,
+  shipping: 5,
+  total: 285,
+  totalKes: 37050,
+};

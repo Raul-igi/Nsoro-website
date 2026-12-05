@@ -61,6 +61,115 @@ export interface Product {
   updated_at: string;
 }
 
+// The steps an order goes through. "pending" means awaiting payment.
+export type OrderStatus =
+  | "pending"
+  | "paid"
+  | "packed"
+  | "shipped"
+  | "delivered"
+  | "cancelled"
+  | "returned";
+
+// How each step is named in the portal.
+export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
+  pending: "Awaiting payment",
+  paid: "Paid",
+  packed: "Packed",
+  shipped: "Shipped",
+  delivered: "Delivered",
+  cancelled: "Cancelled",
+  returned: "Returned",
+};
+
+// An order as it appears in the orders list.
+export interface OrderSummary {
+  id: number;
+  number: string; // e.g. "NS1001"
+  status: OrderStatus;
+  customer_name: string;
+  email: string;
+  country: string; // two-letter code, e.g. "KE"
+  item_count: number;
+  total_usd: string;
+  total_kes: number;
+  created_at: string;
+  paid_at: string | null;
+}
+
+// One item of an order: a copy of what was bought, at the price of the time.
+export interface OrderItem {
+  id: number;
+  product: number | null; // the product's id, if it still exists
+  product_name: string;
+  colorway_name: string;
+  size: string;
+  unit_price_usd: string;
+  quantity: number;
+  image: string;
+}
+
+// One step of an order's timeline.
+export interface OrderEvent {
+  id: number;
+  status: OrderStatus;
+  message: string;
+  created_at: string;
+}
+
+// The full order, as the order page shows it.
+export interface Order {
+  id: number;
+  number: string;
+  reference: string; // the Paystack payment reference
+  status: OrderStatus;
+  next_steps: OrderStatus[]; // the steps it can move to from here
+  customer_name: string;
+  email: string;
+  marketing_opt_in: boolean;
+  phone: string;
+  first_name: string;
+  last_name: string;
+  address_line1: string;
+  address_line2: string;
+  city: string;
+  postal_code: string;
+  country: string;
+  shipping_name: string;
+  subtotal_usd: string;
+  shipping_usd: string;
+  total_usd: string;
+  kes_rate: string;
+  total_kes: number;
+  display_currency: string;
+  paid_at: string | null;
+  payment_channel: string; // "card" or "mobile_money"
+  carrier: string;
+  tracking_number: string;
+  note: string;
+  items: OrderItem[];
+  events: OrderEvent[];
+  created_at: string;
+  updated_at: string;
+}
+
+// The orders list also says how many orders are in each step, for the filter tabs.
+export interface OrderPage extends Page<OrderSummary> {
+  counts: Partial<Record<OrderStatus, number>>;
+}
+
+// One delivery option, e.g. "Nairobi delivery", $5, for ["KE"]. No countries means
+// "every other country".
+export interface ShippingOption {
+  id: number;
+  name: string;
+  detail: string;
+  price_usd: string;
+  countries: string[];
+  active: boolean;
+  position: number;
+}
+
 // The logged-in owner.
 export interface Owner {
   username: string;
@@ -162,4 +271,16 @@ const shortDate = new Intl.DateTimeFormat("en-GB", {
 });
 export function formatDate(iso: string) {
   return shortDate.format(new Date(iso));
+}
+
+// Format a Kenyan shilling amount, e.g. "KES 36,445".
+const kes = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
+export function formatKes(amount: number) {
+  return `KES ${kes.format(amount)}`;
+}
+
+// Country names in English from their two-letter codes, e.g. "KE" → "Kenya".
+const regionNames = new Intl.DisplayNames(["en"], { type: "region" });
+export function countryName(code: string) {
+  return regionNames.of(code) ?? code;
 }

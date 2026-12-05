@@ -137,7 +137,7 @@ export function CartPanel() {
                         <button
                           type="button"
                           onClick={() => remove(index)}
-                          className="rounded-sm bg-ink/15 px-1.5 py-0.5 text-[0.75rem] hover:bg-ink/25"
+                          className="rounded-md bg-ink/15 px-2.5 py-1 text-[0.75rem] hover:bg-ink/25"
                         >
                           Remove
                         </button>

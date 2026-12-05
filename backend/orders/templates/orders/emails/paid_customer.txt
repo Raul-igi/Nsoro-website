@@ -1,0 +1,9 @@
+{% comment %}The customer's receipt, in plain text.{% endcomment %}Thank you, {{ order.first_name }}.
+
+Your order {{ order.number }} is paid and we're getting it ready. We'll email you again when it ships.
+
+{% include "orders/emails/_summary.txt" %}
+Delivering to:
+{% for line in address %}{{ line }}
+{% endfor %}
+Questions? Just reply to this email.

@@ -301,7 +301,7 @@ function ProductView({ product, colorwayId, onPickColour }: ViewProps) {
 
           {/* Stock status and the size chart link. */}
           <div className="flex items-center justify-between font-mono text-[0.8125rem] uppercase">
-            <span className="bg-white px-1.5 py-0.5 text-ink">
+            <span className="bg-white px-2 py-0.5 text-ink">
               {soldOut ? "Sold out" : "Ready to ship"}
             </span>
             {product.sizeChart && (

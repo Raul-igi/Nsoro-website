@@ -1,0 +1,9 @@
+{% comment %}The owner's new-order note, in plain text.{% endcomment %}New order {{ order.number }}
+
+{{ order.customer_name }} ({{ order.email }}) paid {{ total_kes }}.
+
+{% include "orders/emails/_summary.txt" %}
+Deliver to:
+{% for line in address %}{{ line }}
+{% endfor %}
+Open the order: {{ admin_url }}

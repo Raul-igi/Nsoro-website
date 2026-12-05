@@ -32,6 +32,11 @@ const LookbookPage = lazy(() =>
 const CheckoutPage = lazy(() =>
   import("./pages/CheckoutPage").then((m) => ({ default: m.CheckoutPage })),
 );
+const CheckoutCompletePage = lazy(() =>
+  import("./pages/CheckoutCompletePage").then((m) => ({
+    default: m.CheckoutCompletePage,
+  })),
+);
 const ContactPage = lazy(() =>
   loadInfo().then((m) => ({ default: m.ContactPage })),
 );
@@ -115,6 +120,15 @@ function App() {
         element={
           <Suspense fallback={null}>
             <CheckoutPage />
+          </Suspense>
+        }
+      />
+      {/* Where Paystack sends customers back after paying (also its own light page). */}
+      <Route
+        path="checkout/complete"
+        element={
+          <Suspense fallback={null}>
+            <CheckoutCompletePage />
           </Suspense>
         }
       />

@@ -10,6 +10,7 @@ import { persist } from "zustand/middleware";
 interface CurrencyState {
   code: string; // the currency prices are shown in, e.g. "KES"
   detected: string; // the currency found from the visitor's location
+  country: string | null; // the visitor's country, e.g. "KE", if it could be found
   chosen: string | null; // a currency the visitor picked themselves, if any
   rates: Record<string, number>; // how many of each currency 1 USD buys
   ratesUpdated: string | null; // when the rates were last updated (ISO time)
@@ -21,6 +22,7 @@ export const useCurrency = create<CurrencyState>()(
     (set) => ({
       code: "USD",
       detected: "USD",
+      country: null,
       chosen: null,
       rates: { USD: 1 },
       ratesUpdated: null,
@@ -45,6 +47,7 @@ async function loadCurrency() {
     );
     if (!response.ok) return;
     const data: {
+      country: string | null;
       currency: string;
       rates: Record<string, number>;
       updated: string | null;
@@ -55,6 +58,7 @@ async function loadCurrency() {
     useCurrency.setState({
       code,
       detected: data.currency,
+      country: data.country,
       rates: data.rates,
       ratesUpdated: data.updated,
     });

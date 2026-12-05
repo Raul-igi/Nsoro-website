@@ -1,0 +1,11 @@
+{% extends "orders/emails/base.html" %}
+{% comment %}The owner's note about a new paid order, with a link to it in the portal.{% endcomment %}
+{% block content %}
+<h1 style="margin:0 0 8px;font-size:20px;">New order {{ order.number }}</h1>
+<p style="margin:0;">{{ order.customer_name }} ({{ order.email }}) paid {{ total_kes }}.</p>
+{% include "orders/emails/_summary.html" %}
+<p style="margin:0 0 4px;font-size:12px;letter-spacing:1px;text-transform:uppercase;color:#5c6672;">Deliver to</p>
+<p style="margin:0 0 20px;">{% for line in address %}{{ line }}<br>{% endfor %}</p>
+{# The button to open the order in the admin portal. #}
+<a href="{{ admin_url }}" style="display:inline-block;background:#1d2024;color:#ffffff;text-decoration:none;padding:12px 22px;border-radius:999px;font-size:14px;">Open the order</a>
+{% endblock %}

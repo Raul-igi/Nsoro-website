@@ -1,6 +1,11 @@
 // Test setup: adds extra checks like `toBeInTheDocument()` to every test.
 import "@testing-library/jest-dom/vitest";
-import { TEST_CURRENCY, TEST_PRODUCTS } from "./fixtures";
+import {
+  TEST_CONFIRMED_ORDER,
+  TEST_CURRENCY,
+  TEST_PRODUCTS,
+  TEST_SHIPPING,
+} from "./fixtures";
 
 // Stand-in for the backend: the shop's requests get the made-up test data instead.
 // (Set up before any page code loads, since the catalogue is fetched on start-up.)
@@ -14,6 +19,9 @@ globalThis.fetch = (async (input: RequestInfo | URL) => {
   if (url.startsWith("/api/shop/catalog/"))
     return reply({ products: TEST_PRODUCTS });
   if (url.startsWith("/api/shop/currency/")) return reply(TEST_CURRENCY);
+  if (url.startsWith("/api/shop/shipping/")) return reply(TEST_SHIPPING);
+  if (url.startsWith("/api/shop/orders/") && url.endsWith("/confirm/"))
+    return reply(TEST_CONFIRMED_ORDER);
   return new Response(null, { status: 404 });
 }) as typeof fetch;
 

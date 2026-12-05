@@ -59,6 +59,21 @@
     border-color: var(--color-ink);
     box-shadow: 0 0 0 3px rgb(29 32 36 / 0.12);
   }
+  /* Dropdowns: the browser's own arrow is replaced by a chevron drawn as a background
+     image, set 0.75rem in from the right edge (the same gap the text has on the
+     left), with room kept for it so a long choice never runs under the arrow. Every
+     portal dropdown uses .admin-input, so they all get this automatically. */
+  select.admin-input {
+    appearance: none;
+    cursor: pointer;
+    padding-right: 2.25rem;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235c6672' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.75rem center;
+    background-size: 1rem;
+    text-overflow: ellipsis;
+  }
+
   /* A field with a problem gets a red border. */
   .admin-input[aria-invalid="true"] {
     border-color: #c0392b;
@@ -142,5 +157,34 @@
   .admin-status--archived {
     background: #fbf1e0;
     color: #9a6400;
+  }
+
+  /* Order steps share the same badge: grey while waiting for payment, blue for new
+     paid orders to handle, amber while packed, violet once shipped, green when
+     delivered, and red for cancelled or returned ones. */
+  .admin-status--pending {
+    background: #eef1f4;
+    color: var(--color-slate);
+  }
+  .admin-status--paid {
+    background: #e7f0fb;
+    color: #1f5fa8;
+  }
+  .admin-status--packed {
+    background: #fbf1e0;
+    color: #9a6400;
+  }
+  .admin-status--shipped {
+    background: #f0ebfa;
+    color: #6340a8;
+  }
+  .admin-status--delivered {
+    background: #e6f4ea;
+    color: #1e7a3c;
+  }
+  .admin-status--cancelled,
+  .admin-status--returned {
+    background: #fdf1ef;
+    color: #b03a2e;
   }
 }

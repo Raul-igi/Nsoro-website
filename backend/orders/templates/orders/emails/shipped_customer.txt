@@ -1,0 +1,9 @@
+{% comment %}The shipping email, in plain text.{% endcomment %}Your order is on its way.
+
+Good news, {{ order.first_name }}: order {{ order.number }} has shipped.
+{% if order.carrier %}
+Carrier: {{ order.carrier }}{% endif %}{% if order.tracking_number %}
+Tracking number: {{ order.tracking_number }}{% endif %}
+
+{% include "orders/emails/_summary.txt" %}
+Questions? Just reply to this email.

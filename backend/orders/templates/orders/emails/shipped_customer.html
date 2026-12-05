@@ -1,0 +1,14 @@
+{% extends "orders/emails/base.html" %}
+{% comment %}Tells the customer their parcel has left, with the tracking details if given.{% endcomment %}
+{% block content %}
+<h1 style="margin:0 0 8px;font-size:20px;">Your order is on its way.</h1>
+<p style="margin:0;">Good news, {{ order.first_name }}: order <strong>{{ order.number }}</strong> has shipped.</p>
+{% if order.carrier or order.tracking_number %}
+<p style="margin:16px 0 0;">
+  {% if order.carrier %}Carrier: <strong>{{ order.carrier }}</strong><br>{% endif %}
+  {% if order.tracking_number %}Tracking number: <strong>{{ order.tracking_number }}</strong>{% endif %}
+</p>
+{% endif %}
+{% include "orders/emails/_summary.html" %}
+<p style="margin:0;color:#5c6672;font-size:13px;">Questions? Just reply to this email.</p>
+{% endblock %}

@@ -187,4 +187,37 @@ describe("checkout", () => {
       screen.getByRole("heading", { name: "Your cart is empty" }),
     ).toBeInTheDocument();
   });
+
+  // With something in the bag, the visitor's country (Kenya) is picked, its delivery
+  // option is offered, and the shilling amount to be charged is shown:
+  // $280 set + $5 delivery = $285, x130 = KES 37,050.
+  it("offers delivery for the visitor's country and shows the charge", async () => {
+    useCart.getState().add({ slug: "quilted-set", colorwayId: "1", size: "M" });
+    await renderAt("/checkout");
+    expect(await screen.findByText("Kenya delivery")).toBeInTheDocument();
+    expect(screen.getByLabelText("Country/Region")).toHaveValue("KE");
+    // (The bold amount in the Payment section; the total shows it too.)
+    expect(
+      screen.getByText("KES 37,050", { selector: "strong" }),
+    ).toBeInTheDocument();
+
+    // Choosing another country switches to that country's delivery option.
+    await userEvent.selectOptions(
+      screen.getByLabelText("Country/Region"),
+      "GB",
+    );
+    expect(screen.getByText("Worldwide")).toBeInTheDocument();
+    expect(screen.queryByText("Kenya delivery")).not.toBeInTheDocument();
+  });
+
+  // Back from Paystack, a confirmed payment shows the thank-you page and empties the bag.
+  it("thanks the customer after paying", async () => {
+    useCart.getState().add({ slug: "quilted-set", colorwayId: "1", size: "M" });
+    await renderAt("/checkout/complete?reference=nso_test");
+    expect(
+      await screen.findByRole("heading", { name: "Thank you, Ama." }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Order NS1001")).toBeInTheDocument();
+    expect(useCart.getState().lines).toHaveLength(0);
+  });
 });

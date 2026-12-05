@@ -116,6 +116,9 @@ body {
   height: 3.5rem;
   align-items: center;
   justify-content: center;
+  /* Side spacing, so the label never touches the button's edges on narrow screens. */
+  padding-inline: 1.5rem;
+  text-align: center;
   background-color: var(--btn-black-rest);
   color: rgb(255 255 255);
   font-size: var(--text-sm);
