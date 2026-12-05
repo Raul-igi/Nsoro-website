@@ -2,11 +2,11 @@
 // campaign headline across the lower part, and a Discover button that leads into
 // the shop (the endless photo gallery). Inspired by Media/Inspo pictures/update 1.
 import { Link } from "react-router";
-import { photoUrl } from "../data/products";
-
-// The welcome photo (from Media/NSORO 2.0) and its description for screen readers.
-// The same photo is preloaded in index.html, so keep the two in step.
-const PHOTO = "ED248529";
+// The welcome photo (from Media/NSORO 2.0, saved in public/photos in two widths) and
+// its description for screen readers. The same photo is preloaded in index.html, so
+// keep the two in step. (Phase 5 of the admin portal will let the owner change it.)
+const PHOTO_LARGE = "/photos/ED248529.webp"; // 1280px wide
+const PHOTO_XL = "/photos/ED248529-xl.webp"; // 1800px wide
 const PHOTO_ALT =
   "Model in the Nsoro black quilted set on a leather sofa beside a red lamp";
 
@@ -17,8 +17,8 @@ export function WelcomePage() {
           the model, the sofa and the red lamp in view on wide and narrow screens. */}
       <img
         // Two sizes: 1280px wide for phones and small screens, 1800px for large ones.
-        src={photoUrl(PHOTO, "xl")}
-        srcSet={`${photoUrl(PHOTO, "lg")} 1280w, ${photoUrl(PHOTO, "xl")} 1800w`}
+        src={PHOTO_XL}
+        srcSet={`${PHOTO_LARGE} 1280w, ${PHOTO_XL} 1800w`}
         sizes="100vw"
         alt={PHOTO_ALT}
         // The most important picture on the page: download it before anything else.

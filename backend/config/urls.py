@@ -10,6 +10,7 @@ from django.urls import path
 
 from accounts.views import LoginView, LogoutView, SessionView
 from catalog import admin_views as catalog_admin
+from shop.views import CatalogView, CurrencyView
 
 
 # Health check: a tiny endpoint the frontend (or a hosting service)
@@ -22,10 +23,14 @@ def health(request):
 # - /django-admin/   Django's built-in admin panel (a backup tool; the real portal is
 #                    the React one at /admin on the website)
 # - /api/health/     the health check above
+# - /api/shop/...    the public storefront's API (catalogue and currency)
 # - /api/admin/...   the admin portal's API (owner login required, except to log in)
 urlpatterns = [
     path("django-admin/", admin.site.urls),
     path("api/health/", health),
+    # Public storefront.
+    path("api/shop/catalog/", CatalogView.as_view()),
+    path("api/shop/currency/", CurrencyView.as_view()),
     # Owner login.
     path("api/admin/session/", SessionView.as_view()),
     path("api/admin/login/", LoginView.as_view()),

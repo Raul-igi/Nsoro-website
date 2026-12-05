@@ -26,8 +26,8 @@ import {
 } from "react";
 import { Link } from "react-router";
 import { CloseIcon } from "../components/icons";
-import { formatPrice } from "../config/store";
-import { PHOTOS, photoSrcSet, photoUrl, type Photo } from "../data/products";
+import { photoSrcSet, useCatalog, type Photo } from "../data/products";
+import { usePrice } from "../store/currency";
 import { shade } from "../lib/color";
 import { useMediaQuery } from "../lib/useMediaQuery";
 import { useUi } from "../store/ui";
@@ -57,7 +57,7 @@ const BOTTOM_SPACE = 24;
 // screen plus one spare on each side, so a column wrapping from one edge to the other
 // always does so off-screen. There are enough rows for every photo to appear, and for
 // the wall to be at least a little taller than the screen so there's something to scroll.
-function measure(viewW: number, viewH: number): Layout {
+function measure(viewW: number, viewH: number, photoCount: number): Layout {
   const phone = viewW < 640;
   const tileW = Math.round(
     phone ? viewW * 0.56 : Math.min(Math.max(viewW * 0.24, 220), 420),
@@ -68,7 +68,7 @@ function measure(viewW: number, viewH: number): Layout {
   const cellH = tileH + gap;
   const cols = Math.max(6, Math.ceil(viewW / cellW) + 2);
   const rows = Math.max(
-    Math.ceil(PHOTOS.length / cols) + 1,
+    Math.ceil(photoCount / cols) + 1,
     Math.ceil(viewH / cellH) + 1,
   );
   return {
@@ -108,15 +108,17 @@ function wrap(value: number, size: number) {
   return ((value % size) + size) % size;
 }
 
-// Which photo goes in which tile. Stepping through the photos 7 at a time spreads them
-// out, so the same look (or the same photo) never sits right next to itself. The
-// seated front-on photo goes in the first tile, which starts in the middle of the screen.
-const START_PHOTO = Math.max(
-  0,
-  PHOTOS.findIndex((p) => p.id === "ED248546"),
-);
-function photoForTile(tile: number) {
-  return (START_PHOTO + tile * 7) % PHOTOS.length;
+// Which photo goes in which tile. Stepping through the photos several at a time (7, or
+// the nearest smaller step that still reaches every photo) spreads them out, so the same
+// look (or the same photo) rarely sits right next to itself. The first product's main
+// photo goes in the first tile, which starts centred at the top.
+function greatestCommonDivisor(a: number, b: number): number {
+  return b ? greatestCommonDivisor(b, a % b) : a;
+}
+function photoForTile(tile: number, photoCount: number) {
+  let step = 7;
+  while (step > 1 && greatestCommonDivisor(step, photoCount) !== 1) step--;
+  return (tile * step) % photoCount;
 }
 
 // Physics for the flick: how quickly a released wall slows down (per 16 ms frame),
@@ -132,16 +134,55 @@ const TAP_DISTANCE = 6;
 // How far a photo drifts inside its frame (as a share of the frame), for the depth effect.
 const DRIFT = 0.05;
 
-// The page: the wall, the "drag to explore" hint, and the opened photo.
+// The page: waits for the catalogue (usually already loaded), then shows the wall.
 export function HomePage() {
+  const { status, photos, load } = useCatalog();
+
+  // Something went wrong loading the products: say so, with a way to try again.
+  if (status === "error") {
+    return (
+      <main className="grid min-h-dvh place-items-center px-4 text-center">
+        <h1 className="sr-only">Nsoro shop</h1>
+        <div>
+          <p>The shop couldn&apos;t load. Check your connection.</p>
+          <button
+            type="button"
+            onClick={load}
+            className="mt-4 underline underline-offset-4"
+          >
+            Try again
+          </button>
+        </div>
+      </main>
+    );
+  }
+  // Still loading: just the dark wall colour for a moment (no spinner flash).
+  if (status === "loading") {
+    return <main aria-busy="true" className="min-h-dvh" />;
+  }
+  // Nothing published yet.
+  if (!photos.length) {
+    return (
+      <main className="grid min-h-dvh place-items-center px-4 text-center">
+        <h1 className="sr-only">Nsoro shop</h1>
+        <p>New pieces are coming soon.</p>
+      </main>
+    );
+  }
+  return <GalleryWall photos={photos} />;
+}
+
+// The wall itself, the "drag to explore" hint, and the opened photo.
+function GalleryWall({ photos }: { photos: Photo[] }) {
   const setBackground = useUi((s) => s.setBackground);
   const reduceMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
+  const formatPrice = usePrice();
 
   // The wall's measurements, re-worked out when the window changes size.
   const [layout, setLayout] = useState(() =>
-    measure(window.innerWidth, window.innerHeight),
+    measure(window.innerWidth, window.innerHeight, photos.length),
   );
-  // The photo opened full screen (its number in PHOTOS) and where its tile was on
+  // The photo opened full screen (its number in `photos`) and where its tile was on
   // screen, so the photo can grow out of (and shrink back into) that tile.
   const [opened, setOpened] = useState<{
     index: number;
@@ -183,10 +224,10 @@ export function HomePage() {
   // Re-measure the wall when the window is resized or a phone is rotated.
   useEffect(() => {
     const onResize = () =>
-      setLayout(measure(window.innerWidth, window.innerHeight));
+      setLayout(measure(window.innerWidth, window.innerHeight, photos.length));
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
-  }, []);
+  }, [photos.length]);
 
   // The tiles: one per column and row, each with its photo. The first tile showing a
   // given photo is the "real" one; repeats are skipped by screen readers and the Tab
@@ -197,13 +238,13 @@ export function HomePage() {
       [];
     for (let row = 0; row < layout.rows; row++) {
       for (let col = 0; col < layout.cols; col++) {
-        const photo = photoForTile(row * layout.cols + col);
+        const photo = photoForTile(row * layout.cols + col, photos.length);
         list.push({ col, row, photo, repeat: seen.has(photo) });
         seen.add(photo);
       }
     }
     return list;
-  }, [layout]);
+  }, [layout, photos.length]);
 
   // Place every tile for the wall's current offset. Sideways, each tile wraps to the far
   // side once it's a whole tile past an edge; up and down, the wall simply moves. Odd columns sit half a tile lower than even
@@ -218,7 +259,8 @@ export function HomePage() {
       const el = tileRefs.current[i];
       if (!el) return;
       const stagger = tile.col % 2 ? cellH / 2 : 0;
-      const x = wrap(tile.col * cellW + offset.current.x + cellW, width) - cellW;
+      const x =
+        wrap(tile.col * cellW + offset.current.x + cellW, width) - cellW;
       const y = tile.row * cellH + stagger + offset.current.y;
       el.style.transform = `translate3d(${x}px, ${y}px, 0)`;
       const img = imgRefs.current[i];
@@ -416,7 +458,11 @@ export function HomePage() {
       cancelAnimationFrame(frameRequest.current);
       // Shift + wheel on a plain mouse moves sideways.
       const sideways = e.shiftKey && !e.deltaX;
-      moveBy(-(sideways ? e.deltaY : e.deltaX), sideways ? 0 : -e.deltaY, false);
+      moveBy(
+        -(sideways ? e.deltaY : e.deltaX),
+        sideways ? 0 : -e.deltaY,
+        false,
+      );
       setExplored(true);
     };
     frame.addEventListener("wheel", onWheel, { passive: false });
@@ -469,7 +515,7 @@ export function HomePage() {
   // Pointing at a tile softly tints the wall with that piece's colour (mouse only).
   function tint(photo: Photo) {
     if (press.current) return;
-    setBackground(shade(photo.product.colorways[0].background, -0.55));
+    setBackground(shade(photo.colorway.background, -0.55));
   }
 
   return (
@@ -488,7 +534,7 @@ export function HomePage() {
         {/* One wrapper for all tiles, so they can shrink back together while dragging. */}
         <div className="gallery-tiles absolute inset-0">
           {tiles.map((tile, i) => {
-            const photo = PHOTOS[tile.photo];
+            const photo = photos[tile.photo];
             const label = `${photo.product.name} / ${formatPrice(photo.product.price)}`;
             return (
               // The tile's position is set by draw() above, not here, so React never
@@ -521,8 +567,8 @@ export function HomePage() {
                     ref={(el) => {
                       imgRefs.current[i] = el;
                     }}
-                    src={photoUrl(photo.id, "md")}
-                    srcSet={photoSrcSet(photo.id)}
+                    src={photo.image.medium}
+                    srcSet={photoSrcSet(photo.image)}
                     sizes={`${layout.tileW}px`}
                     alt=""
                     draggable={false}
@@ -556,6 +602,7 @@ export function HomePage() {
       {/* The opened photo. */}
       {opened && (
         <PhotoViewer
+          photos={photos}
           index={opened.index}
           from={opened.from}
           reduceMotion={reduceMotion}
@@ -570,11 +617,13 @@ export function HomePage() {
 // Shows the piece's name and price with a button to its product page; the arrows (or
 // keyboard) step through the other photos, and Escape, the X or a tap outside closes it.
 function PhotoViewer({
+  photos,
   index: startIndex,
   from,
   reduceMotion,
   onClose,
 }: {
+  photos: Photo[];
   index: number;
   from: DOMRect | null;
   reduceMotion: boolean;
@@ -584,9 +633,10 @@ function PhotoViewer({
   const [index, setIndex] = useState(startIndex);
   const [closing, setClosing] = useState(false);
   const imgRef = useRef<HTMLImageElement | null>(null);
-  const photo = PHOTOS[index];
+  const formatPrice = usePrice();
+  const photo = photos[index];
   const product = photo.product;
-  const colorway = product.colorways[0];
+  const colorway = photo.colorway;
 
   // The page takes the colour of the piece in the photo.
   useEffect(() => {
@@ -633,9 +683,12 @@ function PhotoViewer({
   }, [index, startIndex, onClose, reduceMotion]);
 
   // Step to the next or previous photo, looping round at the ends.
-  const step = useCallback((by: number) => {
-    setIndex((i) => (i + by + PHOTOS.length) % PHOTOS.length);
-  }, []);
+  const step = useCallback(
+    (by: number) => {
+      setIndex((i) => (i + by + photos.length) % photos.length);
+    },
+    [photos.length],
+  );
 
   // Keyboard: Escape closes, left and right arrows move between photos.
   useEffect(() => {
@@ -663,8 +716,8 @@ function PhotoViewer({
       <img
         key={photo.id}
         ref={imgRef}
-        src={photoUrl(photo.id, "lg")}
-        srcSet={photoSrcSet(photo.id)}
+        src={photo.image.large}
+        srcSet={photoSrcSet(photo.image)}
         sizes="(max-width: 639px) 92vw, 70vh"
         alt={photo.alt}
         onClick={(e) => e.stopPropagation()}
@@ -672,7 +725,7 @@ function PhotoViewer({
         // shape), so the photo has its final size before it has even downloaded, which
         // the grow animation needs. Until the sharp version arrives, the smaller copy
         // the tile already downloaded shows underneath, so it never appears empty.
-        style={{ backgroundImage: `url(${photoUrl(photo.id, "md")})` }}
+        style={{ backgroundImage: `url(${photo.image.medium})` }}
         className={`aspect-[4/5] h-auto w-[min(92vw,calc((100dvh-13rem)*0.8))] rounded-[14px] bg-cover bg-center object-cover sm:w-[min(70vw,calc((100dvh-9rem)*0.8))] ${
           index === startIndex ? "" : "gallery-fade-in"
         }`}

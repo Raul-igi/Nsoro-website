@@ -8,13 +8,15 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { SizeChart } from "../components/SizeChart";
-import { formatPrice } from "../config/store";
 import {
   findProduct,
   photoSrcSet,
-  photoUrl,
+  useCatalog,
+  type Product,
+  type ProductImage,
   type Size,
 } from "../data/products";
+import { usePrice } from "../store/currency";
 import { SCROLL_SHOP_QUERY, useMediaQuery } from "../lib/useMediaQuery";
 import { useCart } from "../store/cart";
 import { useUi } from "../store/ui";
@@ -22,9 +24,32 @@ import { useUi } from "../store/ui";
 export function ProductPage() {
   const { slug } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
-  const product = findProduct(slug);
+  const { status, products, load } = useCatalog();
+  const product = findProduct(products, slug);
 
-  // Product not found (bad link): say so and point back to the shop.
+  // The catalogue is still loading: wait a moment (usually already loaded).
+  if (status === "loading")
+    return <main aria-busy="true" className="min-h-dvh" />;
+  // The catalogue couldn't load: offer to try again.
+  if (status === "error") {
+    return (
+      <main className="grid min-h-dvh place-items-center px-4 text-center">
+        <div>
+          <p>This page couldn&apos;t load. Check your connection.</p>
+          <button
+            type="button"
+            onClick={load}
+            className="mt-4 underline underline-offset-4"
+          >
+            Try again
+          </button>
+        </div>
+      </main>
+    );
+  }
+
+  // Product not found (bad link, or no longer on sale): say so and point back to
+  // the shop.
   if (!product) {
     return (
       <main className="grid min-h-dvh place-items-center px-4 text-center">
@@ -43,7 +68,7 @@ export function ProductPage() {
     );
   }
 
-  // The colour comes from the address (?color=sand); fall back to the first one.
+  // The colour comes from the address (?color=12); fall back to the first one.
   const colorway =
     product.colorways.find((c) => c.id === searchParams.get("color")) ??
     product.colorways[0];
@@ -60,7 +85,7 @@ export function ProductPage() {
 }
 
 interface ViewProps {
-  product: NonNullable<ReturnType<typeof findProduct>>;
+  product: Product;
   colorwayId: string;
   onPickColour: (id: string) => void;
 }
@@ -71,6 +96,7 @@ function ProductView({ product, colorwayId, onPickColour }: ViewProps) {
   const setBackground = useUi((s) => s.setBackground);
   const setCartOpen = useUi((s) => s.setCartOpen);
   const addToCart = useCart((s) => s.add);
+  const formatPrice = usePrice();
 
   // Start on the first size that isn't sold out.
   const firstAvailable =
@@ -83,8 +109,12 @@ function ProductView({ product, colorwayId, onPickColour }: ViewProps) {
   // stacked pictures; the same check the shop page uses.
   const touchLayout = useMediaQuery(SCROLL_SHOP_QUERY);
 
-  // Sold out entirely: has sizes, but every one is sold out.
-  const soldOut = product.sizes.length > 0 && firstAvailable === null;
+  // Sold out entirely: every size is sold out, or (for one-size products) the single
+  // stock count, kept under the size name "", is at zero.
+  const soldOut =
+    product.sizes.length > 0
+      ? firstAvailable === null
+      : colorway.soldOutSizes.includes("");
 
   // Turn the page this colour while the product is shown.
   useEffect(() => {
@@ -143,9 +173,9 @@ function ProductView({ product, colorwayId, onPickColour }: ViewProps) {
           may use the page width minus that amount on both sides (at most 520px, and
           never smaller than 220px). */}
           <div className="flex flex-col items-center pt-20 lg:pt-0">
-            {colorway.images.map((id, index) => (
+            {colorway.images.map((image, index) => (
               <div
-                key={id}
+                key={image.large}
                 ref={(el) => {
                   imageRefs.current[index] = el;
                 }}
@@ -156,10 +186,13 @@ function ProductView({ product, colorwayId, onPickColour }: ViewProps) {
                     is set (and the width follows from the 4:5 shape), so the page
                     doesn't jump while photos download. */}
                 <img
-                  src={photoUrl(id)}
-                  srcSet={photoSrcSet(id)}
+                  src={image.large}
+                  srcSet={photoSrcSet(image)}
                   sizes="(min-width: 1024px) 52vh, 46vh"
-                  alt={`${product.name} in ${colorway.name}, picture ${index + 1} of ${colorway.images.length}`}
+                  alt={
+                    image.alt ||
+                    `${product.name} in ${colorway.name}, picture ${index + 1} of ${colorway.images.length}`
+                  }
                   // The first photo is the one people see first; the rest can wait.
                   loading={index === 0 ? "eager" : "lazy"}
                   fetchPriority={index === 0 ? "high" : "auto"}
@@ -172,9 +205,9 @@ function ProductView({ product, colorwayId, onPickColour }: ViewProps) {
 
           {/* Thumbnails: fixed bottom-left on wide screens. */}
           <div className="glass fixed bottom-6 left-6 z-10 hidden gap-1 rounded-xl p-1.5 lg:flex">
-            {colorway.images.map((id, index) => (
+            {colorway.images.map((image, index) => (
               <button
-                key={id}
+                key={image.large}
                 type="button"
                 onClick={() => showImage(index)}
                 aria-label={`Show picture ${index + 1}`}
@@ -187,7 +220,7 @@ function ProductView({ product, colorwayId, onPickColour }: ViewProps) {
               >
                 {/* The small copy of the photo, cropped to fill the thumbnail. */}
                 <img
-                  src={photoUrl(id, "sm")}
+                  src={image.small}
                   alt=""
                   className="size-full rounded-md object-cover"
                 />
@@ -312,7 +345,7 @@ function SwipeGallery({
   images,
   altFor,
 }: {
-  images: string[];
+  images: ProductImage[];
   altFor: (index: number) => string;
 }) {
   const rowRef = useRef<HTMLDivElement | null>(null);
@@ -342,20 +375,20 @@ function SwipeGallery({
         onScroll={onScroll}
         className="flex snap-x snap-mandatory overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
-        {images.map((id, index) => (
+        {images.map((image, index) => (
           // One full-width slide per picture, centred.
           <div
-            key={id}
+            key={image.large}
             className="flex h-[62svh] w-full shrink-0 snap-center items-center justify-center px-6"
           >
             {/* The photo with soft corners, like on the computer layout. Its height
                 is fixed (the width follows from the 4:5 shape), so nothing jumps while
                 it downloads. The first photo gets top priority. */}
             <img
-              src={photoUrl(id)}
-              srcSet={photoSrcSet(id)}
+              src={image.large}
+              srcSet={photoSrcSet(image)}
               sizes="88vw"
-              alt={altFor(index)}
+              alt={image.alt || altFor(index)}
               loading="eager"
               fetchPriority={index === 0 ? "high" : "low"}
               decoding="async"
@@ -368,9 +401,9 @@ function SwipeGallery({
 
       {/* The dots: one per picture, the current one filled in. */}
       <div className="flex justify-center gap-2 py-5">
-        {images.map((id, index) => (
+        {images.map((image, index) => (
           <button
-            key={id}
+            key={image.large}
             type="button"
             onClick={() => showPicture(index)}
             aria-label={`Show picture ${index + 1} of ${images.length}`}

@@ -4,10 +4,18 @@
 // Right: the account icon and the bag with the number of items in the cart.
 import { useEffect } from "react";
 import { Link } from "react-router";
-import { CURRENCY, MENU_LINKS } from "../config/store";
+import { MENU_LINKS } from "../config/store";
+import { useCatalog } from "../data/products";
 import { countItems, useCart } from "../store/cart";
+import { useCurrency } from "../store/currency";
 import { useUi } from "../store/ui";
-import { BagIcon, CloseIcon, MenuIcon, PersonIcon } from "./icons";
+import {
+  BagIcon,
+  ChevronDownIcon,
+  CloseIcon,
+  MenuIcon,
+  PersonIcon,
+} from "./icons";
 
 // Shared look for the round icon buttons. The faint shadow keeps the white icons
 // readable on top of photos and light colours.
@@ -15,7 +23,8 @@ const iconButton =
   "grid size-10 place-items-center rounded-full drop-shadow-[0_1px_4px_rgb(0_0_0/0.3)] hover:opacity-75";
 
 export function Header() {
-  const count = useCart((s) => countItems(s.lines));
+  const products = useCatalog((s) => s.products);
+  const count = useCart((s) => countItems(s.lines, products));
   const { menuOpen, setMenuOpen, cartOpen, setCartOpen } = useUi();
 
   return (
@@ -151,11 +160,60 @@ function MenuDrawer() {
           ))}
         </ul>
 
-        {/* Currency at the bottom of the menu. A currency switcher can go here later. */}
-        <p className="mt-auto font-mono text-sm text-white/75">
-          Prices in {CURRENCY}
-        </p>
+        {/* Currency picker at the bottom of the menu. */}
+        <CurrencyPicker />
       </nav>
     </>
+  );
+}
+
+// The currency names to show in the picker, e.g. "KES · Kenyan Shilling", worked out
+// by the browser itself (no extra download).
+const currencyNames = new Intl.DisplayNames(["en"], { type: "currency" });
+
+// CurrencyPicker: "Prices in KES" with a dropdown to choose another currency. It
+// starts on the currency of the visitor's location. Prices are converted from US
+// dollars at today's rate.
+function CurrencyPicker() {
+  const { code, rates, choose } = useCurrency();
+  // Every currency with a rate that the browser knows by name (this leaves out a
+  // few special codes the rate service also lists, like "CNH"), alphabetically.
+  const codes = Object.keys(rates)
+    .filter((c) => c === code || currencyNames.of(c) !== c)
+    .sort();
+
+  return (
+    <div className="mt-auto font-mono text-sm text-white/75">
+      {/* The dropdown takes the space left beside "Prices in" and never wider, so a
+          long currency name can't push it past the edge of the menu. */}
+      <label className="flex items-center gap-2">
+        <span className="shrink-0">Prices in</span>
+        {/* The browser's own dropdown arrow is hidden (appearance-none) and our
+            chevron icon sits on top instead, with the same gap from the right edge
+            as the text has from the left, so both line up evenly. */}
+        <span className="relative flex min-w-0 flex-1 items-center">
+          <select
+            value={code}
+            onChange={(e) => choose(e.target.value)}
+            aria-label="Currency"
+            className="w-full min-w-0 cursor-pointer appearance-none truncate rounded-md border border-white/30 bg-transparent py-1.5 pr-9 pl-3 text-white [&>option]:text-ink"
+          >
+            {codes.map((c) => (
+              <option key={c} value={c}>
+                {c} · {currencyNames.of(c)}
+              </option>
+            ))}
+          </select>
+          <span className="pointer-events-none absolute right-3 scale-75">
+            <ChevronDownIcon />
+          </span>
+        </span>
+      </label>
+      {code !== "USD" && (
+        <p className="mt-2 text-xs text-white/60">
+          Converted from US dollars at today&apos;s rate.
+        </p>
+      )}
+    </div>
   );
 }

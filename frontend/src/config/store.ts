@@ -1,10 +1,8 @@
 // Store-wide settings in one place, so they're easy to change later.
 // Everything marked TEMPLATE is a placeholder until real business details are decided.
 
-// The currency prices are shown in. TEMPLATE: swap for the real currency (e.g. 'RWF').
-export const CURRENCY = "USD";
-
-// Shipping options shown at checkout. TEMPLATE: real carriers and prices come later.
+// Shipping options shown at checkout, priced in US dollars (shown in the visitor's
+// currency). TEMPLATE: real carriers and prices come later.
 export const SHIPPING_OPTIONS = [
   {
     id: "standard",
@@ -42,12 +40,3 @@ export const MENU_LINKS = [
     external: true,
   },
 ] as const;
-
-// Turn a number into a price label like "USD 85.00".
-const priceFormatter = new Intl.NumberFormat("en-US", {
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2,
-});
-export function formatPrice(amount: number) {
-  return `${CURRENCY} ${priceFormatter.format(amount)}`;
-}

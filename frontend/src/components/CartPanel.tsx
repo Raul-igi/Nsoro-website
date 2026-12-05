@@ -3,15 +3,19 @@
 // then the subtotal and a checkout button. The rest of the page is frosted behind it.
 import { useEffect } from "react";
 import { Link } from "react-router";
-import { formatPrice } from "../config/store";
-import { photoUrl } from "../data/products";
+import { useCatalog } from "../data/products";
 import { resolveLine, subtotal, useCart } from "../store/cart";
+import { usePrice } from "../store/currency";
 import { useUi } from "../store/ui";
 import { CloseIcon } from "./icons";
 
 export function CartPanel() {
   const { cartOpen, setCartOpen } = useUi();
   const { lines, setQuantity, remove } = useCart();
+  // The catalogue (to look up each line's product) and the price formatter for the
+  // visitor's currency.
+  const products = useCatalog((s) => s.products);
+  const formatPrice = usePrice();
 
   // Let people close the cart with the Escape key.
   useEffect(() => {
@@ -69,7 +73,7 @@ export function CartPanel() {
             {/* The list of items; scrolls if there are many. */}
             <ul className="overflow-y-auto px-5">
               {lines.map((line, index) => {
-                const item = resolveLine(line);
+                const item = resolveLine(line, products);
                 // Skip lines whose product no longer exists in the catalogue.
                 if (!item) return null;
                 const { product, colorway, total } = item;
@@ -81,7 +85,7 @@ export function CartPanel() {
                     {/* Product picture: the small copy of its first photo, cropped to
                         the photos' 4:5 shape with soft corners. */}
                     <img
-                      src={photoUrl(colorway.images[0], "sm")}
+                      src={colorway.images[0]?.small}
                       alt=""
                       className="aspect-[4/5] w-20 shrink-0 self-start rounded-md object-cover"
                     />
@@ -150,7 +154,9 @@ export function CartPanel() {
                 <dt>Shipping</dt>
                 <dd className="text-right">Calculated at checkout</dd>
                 <dt>Subtotal</dt>
-                <dd className="text-right">{formatPrice(subtotal(lines))}</dd>
+                <dd className="text-right">
+                  {formatPrice(subtotal(lines, products))}
+                </dd>
               </dl>
               <Link
                 to="/checkout"

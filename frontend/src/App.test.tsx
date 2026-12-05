@@ -1,15 +1,23 @@
 // Tests for the shop's main journeys: browsing, choosing a product, the cart, checkout.
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import App from "./App";
-import { PHOTOS } from "./data/products";
+import { useCatalog } from "./data/products";
+import { useCurrency } from "./store/currency";
+import { TEST_PRODUCTS } from "./test/fixtures";
 import { countItems, subtotal, useCart } from "./store/cart";
 import { useUi } from "./store/ui";
 
 // Show the app at a given address, as if the visitor typed it in, then wait until
 // the page has appeared (most pages are loaded on demand, so they take a moment).
 async function renderAt(path: string) {
+  // The catalogue and currency are fetched (from the pretend backend) on start-up;
+  // wait until both have arrived.
+  await waitFor(() => {
+    expect(useCatalog.getState().status).toBe("ready");
+    expect(useCurrency.getState().detected).toBe("KES");
+  });
   const result = render(
     <MemoryRouter initialEntries={[path]}>
       <App />
@@ -19,8 +27,13 @@ async function renderAt(path: string) {
   return result;
 }
 
-// Start every test with an empty cart and everything closed.
+// Every photo of every product, as the gallery and lookbook show them.
+const photos = () => useCatalog.getState().photos;
+
+// Start every test with an empty cart, everything closed, and prices in the
+// visitor's detected currency (Kenyan shillings in the test data).
 beforeEach(() => {
+  useCurrency.setState({ code: "KES", chosen: null });
   useCart.getState().clear();
   useUi.setState({ cartOpen: false, menuOpen: false });
 });
@@ -55,23 +68,47 @@ describe("shop gallery", () => {
   it("shows every campaign photo once", async () => {
     await renderAt("/shop");
     // Each tile is named "<photo description>. <piece> / <price>".
-    const tiles = PHOTOS.flatMap((p) =>
+    const tiles = photos().flatMap((p) =>
       screen.getAllByRole("button", { name: new RegExp(`^${p.alt}\\.`) }),
     );
-    expect(tiles).toHaveLength(PHOTOS.length);
+    expect(tiles).toHaveLength(photos().length);
   });
 
   // Tapping a photo opens it large, with a link to the piece it shows.
   it("opens a photo with a link to its product", async () => {
     await renderAt("/shop");
-    const photo = PHOTOS[0];
+    const photo = photos()[0];
     await userEvent.click(
       screen.getByRole("button", { name: new RegExp(`^${photo.alt}`) }),
     );
     const viewer = screen.getByRole("dialog", { name: photo.alt });
     expect(
       within(viewer).getByRole("link", { name: "View piece" }),
-    ).toHaveAttribute("href", `/product/${photo.product.slug}?color=black`);
+    ).toHaveAttribute("href", `/product/${photo.product.slug}?color=1`);
+  });
+
+  // Tiles name the price in the visitor's currency: 280 USD x 130 = KES 36,400.
+  it("shows prices in the visitor's currency", async () => {
+    await renderAt("/shop");
+    expect(
+      screen.getAllByRole("button", {
+        name: /Quilted overshirt set \/ KES 36,400$/,
+      }).length,
+    ).toBeGreaterThan(0);
+  });
+});
+
+describe("currency picker", () => {
+  // Choosing US dollars in the menu shows prices in dollars instead.
+  it("switches prices to the chosen currency", async () => {
+    await renderAt("/product/denim-suit");
+    expect(screen.getByText("KES 31,200")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Open menu" }));
+    await userEvent.selectOptions(
+      screen.getByRole("combobox", { name: "Currency" }),
+      "USD",
+    );
+    expect(screen.getByText("USD 240.00")).toBeInTheDocument();
   });
 });
 
@@ -123,7 +160,7 @@ describe("lookbook", () => {
   it("shows every campaign photo", async () => {
     await renderAt("/lookbook");
     expect(screen.getAllByRole("button", { name: /^Open photo/ })).toHaveLength(
-      PHOTOS.length,
+      photos().length,
     );
   });
 });
@@ -132,13 +169,13 @@ describe("cart maths", () => {
   // Adding the same item twice raises its quantity rather than adding a new line.
   it("counts items and adds up the subtotal", async () => {
     const { add } = useCart.getState();
-    add({ slug: "denim-suit", colorwayId: "denim", size: "M" });
-    add({ slug: "denim-suit", colorwayId: "denim", size: "M" });
-    add({ slug: "two-tone-shirt", colorwayId: "brown", size: "L" });
+    add({ slug: "denim-suit", colorwayId: "3", size: "M" });
+    add({ slug: "denim-suit", colorwayId: "3", size: "M" });
+    add({ slug: "two-tone-shirt", colorwayId: "2", size: "L" });
     const { lines } = useCart.getState();
     expect(lines).toHaveLength(2);
-    expect(countItems(lines)).toBe(3);
-    expect(subtotal(lines)).toBe(240 * 2 + 150);
+    expect(countItems(lines, TEST_PRODUCTS)).toBe(3);
+    expect(subtotal(lines, TEST_PRODUCTS)).toBe(240 * 2 + 150);
   });
 });
 

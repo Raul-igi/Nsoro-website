@@ -1,15 +1,17 @@
-// LookbookPage: the full Nsoro studio campaign photos (the same list the shop
-// gallery uses, from data/products.ts), in a clean grid like contact prints.
+// LookbookPage: every photo of every published product (the same photos the shop
+// gallery uses, from the catalogue), in a clean grid like contact prints.
 // Hovering a photo names the piece in it.
 // Clicking a photo opens it large; the arrows or keyboard move between photos.
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { CloseIcon } from "../components/icons";
-import { PHOTOS, photoSrcSet, photoUrl } from "../data/products";
+import { photoSrcSet, useCatalog } from "../data/products";
 import { useUi } from "../store/ui";
 
 export function LookbookPage() {
   const setBackground = useUi((s) => s.setBackground);
+  // Every photo of every published product (from the catalogue).
+  const photos = useCatalog((s) => s.photos);
   // Which photo is open large (its position in the list), or null when none is.
   const [open, setOpen] = useState<number | null>(null);
 
@@ -23,13 +25,13 @@ export function LookbookPage() {
     if (open === null) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") setOpen(null);
-      if (e.key === "ArrowRight") setOpen((i) => (i! + 1) % PHOTOS.length);
+      if (e.key === "ArrowRight") setOpen((i) => (i! + 1) % photos.length);
       if (e.key === "ArrowLeft")
-        setOpen((i) => (i! - 1 + PHOTOS.length) % PHOTOS.length);
+        setOpen((i) => (i! - 1 + photos.length) % photos.length);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open]);
+  }, [open, photos.length]);
 
   return (
     <main className="px-4 pt-28 pb-20 sm:px-8 sm:pt-32">
@@ -50,7 +52,7 @@ export function LookbookPage() {
       {/* The photos in 2, 3 or 4 columns depending on screen width. All photos share
           the same 4:5 shape, so a plain grid lines them up neatly. */}
       <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 lg:grid-cols-4">
-        {PHOTOS.map((p, index) => (
+        {photos.map((p, index) => (
           <li key={p.id}>
             <button
               type="button"
@@ -60,8 +62,8 @@ export function LookbookPage() {
             >
               <img
                 // The browser picks the smallest copy that's sharp at the grid size.
-                src={photoUrl(p.id, "sm")}
-                srcSet={photoSrcSet(p.id)}
+                src={p.image.small}
+                srcSet={photoSrcSet(p.image)}
                 sizes="(min-width: 1024px) 24vw, (min-width: 640px) 32vw, 48vw"
                 alt={p.alt}
                 // Only the first rows load right away; the rest load as you scroll.
@@ -85,13 +87,13 @@ export function LookbookPage() {
         <div
           role="dialog"
           aria-modal="true"
-          aria-label={PHOTOS[open].alt}
+          aria-label={photos[open].alt}
           className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
           onClick={() => setOpen(null)}
         >
           <img
-            src={photoUrl(PHOTOS[open].id)}
-            alt={PHOTOS[open].alt}
+            src={photos[open].image.large}
+            alt={photos[open].alt}
             className="max-h-full max-w-full rounded-[14px] object-contain"
             onClick={(e) => e.stopPropagation()}
           />
@@ -109,7 +111,7 @@ export function LookbookPage() {
             type="button"
             onClick={(e) => {
               e.stopPropagation();
-              setOpen((open - 1 + PHOTOS.length) % PHOTOS.length);
+              setOpen((open - 1 + photos.length) % photos.length);
             }}
             aria-label="Previous photo"
             className="glass absolute left-4 grid size-10 place-items-center rounded-full text-xl text-white"
@@ -120,7 +122,7 @@ export function LookbookPage() {
             type="button"
             onClick={(e) => {
               e.stopPropagation();
-              setOpen((open + 1) % PHOTOS.length);
+              setOpen((open + 1) % photos.length);
             }}
             aria-label="Next photo"
             className="glass absolute right-4 grid size-10 place-items-center rounded-full text-xl text-white"

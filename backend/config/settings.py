@@ -38,9 +38,10 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "rest_framework",
     "corsheaders",
-    # Our own apps: the owner login and the product catalogue.
+    # Our own apps: the owner login, the product catalogue, and the public shop API.
     "accounts",
     "catalog",
+    "shop",
 ]
 
 # Middleware: code that runs on every request, in order.
@@ -137,3 +138,9 @@ SESSION_COOKIE_SECURE = not DEBUG
 CSRF_COOKIE_SECURE = not DEBUG
 # The React site sends requests from these addresses; trust them for CSRF checks.
 CSRF_TRUSTED_ORIGINS = CORS_ALLOWED_ORIGINS
+
+# Visitor country for showing prices in their currency. Once the site is live behind a
+# hosting service that adds the visitor's country to each request, name that header
+# here (e.g. COUNTRY_HEADER=CF-IPCountry for Cloudflare). Left empty, the shop uses the
+# time zone the visitor's browser reports instead.
+COUNTRY_HEADER = env("COUNTRY_HEADER", default="")

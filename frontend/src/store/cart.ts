@@ -2,7 +2,7 @@
 // browser, so the cart survives a page refresh.
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import { PRODUCTS, type Size } from "../data/products";
+import { useCatalog, type Product, type Size } from "../data/products";
 
 // One line in the cart: which product, which colour, which size, how many.
 export interface CartLine {
@@ -66,39 +66,42 @@ export const useCart = create<CartState>()(
         set((state) => ({ lines: state.lines.filter((_, i) => i !== index) })),
       clear: () => set({ lines: [] }),
     }),
-    {
-      name: "nsoro-cart",
-      // When a saved cart is loaded, drop any lines whose product no longer exists,
-      // so the cart never shows (or counts) items that can't be bought.
-      merge: (saved, current) => ({
-        ...current,
-        lines: ((saved as Partial<CartState> | undefined)?.lines ?? []).filter(
-          (line) => resolveLine(line) !== null,
-        ),
-      }),
-    },
+    { name: "nsoro-cart" },
   ),
 );
 
-// Look up the full product and colour details for a cart line.
-// Returns null if the product no longer exists (e.g. removed from the catalogue).
-export function resolveLine(line: CartLine) {
-  const product = PRODUCTS.find((p) => p.slug === line.slug);
+// Once the catalogue has loaded, drop saved cart lines whose product (or colour) is
+// no longer on sale, so the cart never shows or counts items that can't be bought.
+useCatalog.subscribe((catalog) => {
+  if (catalog.status !== "ready") return;
+  const { lines } = useCart.getState();
+  const kept = lines.filter((line) => resolveLine(line, catalog.products));
+  if (kept.length !== lines.length) useCart.setState({ lines: kept });
+});
+
+// Look up the full product and colour details for a cart line in the catalogue.
+// Returns null if the product isn't there (still loading, or no longer on sale).
+// Totals are in US dollars.
+export function resolveLine(line: CartLine, products: Product[]) {
+  const product = products.find((p) => p.slug === line.slug);
   const colorway = product?.colorways.find((c) => c.id === line.colorwayId);
   if (!product || !colorway) return null;
   return { product, colorway, total: product.price * line.quantity };
 }
 
 // Total number of items, e.g. for the count bubble in the header.
-// Lines for products that no longer exist (e.g. an old saved cart) aren't counted.
-export function countItems(lines: CartLine[]) {
+// Lines for products that aren't in the catalogue aren't counted.
+export function countItems(lines: CartLine[], products: Product[]) {
   return lines.reduce(
-    (sum, line) => sum + (resolveLine(line) ? line.quantity : 0),
+    (sum, line) => sum + (resolveLine(line, products) ? line.quantity : 0),
     0,
   );
 }
 
-// Sum of all line totals, before shipping.
-export function subtotal(lines: CartLine[]) {
-  return lines.reduce((sum, line) => sum + (resolveLine(line)?.total ?? 0), 0);
+// Sum of all line totals in US dollars, before shipping.
+export function subtotal(lines: CartLine[], products: Product[]) {
+  return lines.reduce(
+    (sum, line) => sum + (resolveLine(line, products)?.total ?? 0),
+    0,
+  );
 }

@@ -5,13 +5,10 @@
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import { BagIcon, ChevronDownIcon } from "../components/icons";
-import {
-  formatPrice,
-  SHIPPING_COUNTRIES,
-  SHIPPING_OPTIONS,
-} from "../config/store";
-import { photoUrl } from "../data/products";
+import { SHIPPING_COUNTRIES, SHIPPING_OPTIONS } from "../config/store";
+import { useCatalog } from "../data/products";
 import { resolveLine, subtotal, useCart } from "../store/cart";
+import { usePrice } from "../store/currency";
 
 // Shared look for every text box on this page.
 const field =
@@ -19,12 +16,16 @@ const field =
 
 export function CheckoutPage() {
   const lines = useCart((s) => s.lines);
+  // The catalogue (to look up each line's product) and the price formatter for the
+  // visitor's currency. All amounts below are in US dollars until formatted.
+  const products = useCatalog((s) => s.products);
+  const formatPrice = usePrice();
   const [shippingId, setShippingId] = useState<string>(SHIPPING_OPTIONS[0].id);
   const [discountNote, setDiscountNote] = useState("");
   const [orderNote, setOrderNote] = useState("");
 
   // Work out the money: items, chosen shipping, total.
-  const itemsTotal = subtotal(lines);
+  const itemsTotal = subtotal(lines, products);
   const shipping =
     SHIPPING_OPTIONS.find((o) => o.id === shippingId)?.price ?? 0;
   const total = itemsTotal + shipping;
@@ -230,7 +231,7 @@ export function CheckoutPage() {
               {/* Each item with a quantity badge on its picture. */}
               <ul className="flex flex-col gap-4">
                 {lines.map((line) => {
-                  const item = resolveLine(line);
+                  const item = resolveLine(line, products);
                   if (!item) return null;
                   return (
                     <li
@@ -240,7 +241,7 @@ export function CheckoutPage() {
                       <span className="relative shrink-0">
                         {/* The small copy of the product's first photo, cropped to 4:5. */}
                         <img
-                          src={photoUrl(item.colorway.images[0], "sm")}
+                          src={item.colorway.images[0]?.small}
                           alt=""
                           className="aspect-[4/5] w-14 rounded-lg border border-mist object-cover"
                         />

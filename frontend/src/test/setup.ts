@@ -1,5 +1,21 @@
 // Test setup: adds extra checks like `toBeInTheDocument()` to every test.
 import "@testing-library/jest-dom/vitest";
+import { TEST_CURRENCY, TEST_PRODUCTS } from "./fixtures";
+
+// Stand-in for the backend: the shop's requests get the made-up test data instead.
+// (Set up before any page code loads, since the catalogue is fetched on start-up.)
+globalThis.fetch = (async (input: RequestInfo | URL) => {
+  const url = String(input);
+  const reply = (body: unknown) =>
+    new Response(JSON.stringify(body), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  if (url.startsWith("/api/shop/catalog/"))
+    return reply({ products: TEST_PRODUCTS });
+  if (url.startsWith("/api/shop/currency/")) return reply(TEST_CURRENCY);
+  return new Response(null, { status: 404 });
+}) as typeof fetch;
 
 // The simulated browser used in tests (jsdom) lacks a few real-browser features
 // our pages use. These stand-ins do nothing, which is all the tests need.
