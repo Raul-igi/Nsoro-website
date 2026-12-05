@@ -46,8 +46,8 @@ export function CheckoutHeader() {
   return (
     <header className="border-b border-mist">
       <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-5 sm:px-8">
-        <Link to="/" aria-label="Nsoro home" className="text-slate/80">
-          <span className="logo-mark block h-6 w-32" />
+        <Link to="/" aria-label="Nsoro home">
+          <span className="logo-mark logo-mark--black block h-6 w-32" />
         </Link>
         <Link to="/shop" aria-label="Back to the shop" className="text-slate">
           <BagIcon />

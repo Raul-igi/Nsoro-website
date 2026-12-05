@@ -125,7 +125,10 @@ function AdminLayout({
         >
           <MenuIcon />
         </button>
-        <span className="logo-mark h-5 w-24" aria-label="Nsoro" />
+        <span
+          className="logo-mark logo-mark--black h-5 w-24"
+          aria-label="Nsoro"
+        />
       </header>
 
       {/* Dark layer behind the open sidebar on phones; tapping it closes the menu. */}
@@ -145,7 +148,10 @@ function AdminLayout({
         }`}
       >
         <div className="mb-8 flex items-center justify-between">
-          <span className="logo-mark h-6 w-28" aria-label="Nsoro" />
+          <span
+            className="logo-mark logo-mark--black h-6 w-28"
+            aria-label="Nsoro"
+          />
           <button
             type="button"
             onClick={() => setMenuOpen(false)}

@@ -37,7 +37,10 @@ export function LoginPage({
     <div className="admin grid place-items-center px-4">
       <form onSubmit={submit} className="admin-card w-full max-w-sm p-7">
         {/* Logo and title. */}
-        <span className="logo-mark mx-auto block h-7 w-32" aria-hidden="true" />
+        <span
+          className="logo-mark logo-mark--black mx-auto block h-7 w-32"
+          aria-hidden="true"
+        />
         <h1 className="mt-6 text-center text-xl font-semibold">Admin portal</h1>
 
         {/* Username or email. */}

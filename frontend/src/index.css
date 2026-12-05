@@ -224,6 +224,12 @@ body {
   mask: url("./assets/brand/logo-black.png") center / contain no-repeat;
 }
 
+/* The logo in pure black, for every light background (checkout, the thank-you page
+   and the admin portal), so it always matches the brand's black logo exactly. */
+.logo-mark--black {
+  background-color: #000;
+}
+
 /* THE SHOP GALLERY (the endless photo wall at /shop).
    Only transform and opacity are animated here, which phones draw cheaply. */
 
