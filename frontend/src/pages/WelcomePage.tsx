@@ -1,24 +1,29 @@
 // WelcomePage: the first thing visitors see. One full-screen campaign photo, the
 // campaign headline across the lower part, and a Discover button that leads into
-// the shop (the floating products page). Inspired by Media/Inspo pictures/update 1.
+// the shop (the endless photo gallery). Inspired by Media/Inspo pictures/update 1.
 import { Link } from "react-router";
+import { photoUrl } from "../data/products";
 
-// The welcome photo (from Media/NSORO LRES 2) and its description for screen readers.
-const PHOTO = "/lookbook/ED241652.webp";
+// The welcome photo (from Media/NSORO 2.0) and its description for screen readers.
+// The same photo is preloaded in index.html, so keep the two in step.
+const PHOTO = "ED248529";
 const PHOTO_ALT =
-  "Model in the Nsoro denim suit and orange shirt standing among cactus plants";
+  "Model in the Nsoro black quilted set on a leather sofa beside a red lamp";
 
 export function WelcomePage() {
   return (
     <main className="relative h-dvh min-h-[560px] w-full overflow-hidden bg-ink text-white">
       {/* The photo fills the whole screen. It's cropped to fit; the focus point keeps
-          the model's face and suit in view on wide and narrow screens. */}
+          the model, the sofa and the red lamp in view on wide and narrow screens. */}
       <img
-        src={PHOTO}
+        // Two sizes: 1280px wide for phones and small screens, 1800px for large ones.
+        src={photoUrl(PHOTO, "xl")}
+        srcSet={`${photoUrl(PHOTO, "lg")} 1280w, ${photoUrl(PHOTO, "xl")} 1800w`}
+        sizes="100vw"
         alt={PHOTO_ALT}
         // The most important picture on the page: download it before anything else.
         fetchPriority="high"
-        className="absolute inset-0 size-full object-cover object-[50%_30%]"
+        className="absolute inset-0 size-full object-cover object-[38%_62%]"
       />
 
       {/* A soft dark fade at the top (behind the header) and the bottom (behind the
@@ -36,7 +41,7 @@ export function WelcomePage() {
           Gorillas Must Be Aliens
         </h1>
 
-        {/* Discover: goes to the shop page with all the floating products. It uses the
+        {/* Discover: goes to the shop page, the endless photo gallery. It uses the
             shared black button style (btn-black in index.css); only its size and
             spacing are set here. */}
         <Link to="/shop" className="btn-black mt-8 w-full max-w-[320px]">

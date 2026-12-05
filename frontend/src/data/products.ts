@@ -1,7 +1,7 @@
-// Product catalogue, using Nsoro's real campaign photos (from Media/NSORO LRES 2).
-// The pictures are real; the product NAMES, PRICES, SIZES and SIZE CHARTS are still
-// TEMPLATE values until the real ones are supplied. Later this list will come from the
-// Django backend, managed in the admin portal.
+// Product catalogue and photo list, using Nsoro's studio campaign photos
+// (from Media/NSORO 2.0). The pictures are real; the product NAMES, PRICES, SIZES and
+// SIZE CHARTS are still TEMPLATE values until the real ones are supplied. Later this
+// list will come from the Django backend, managed in the admin portal.
 
 // A size label, e.g. "M" for clothes or "EU 42" for shoes.
 export type Size = string;
@@ -10,9 +10,9 @@ export type Size = string;
 export interface Colorway {
   id: string;
   name: string;
-  swatch: string; // the little colour dot shown on the product card
+  swatch: string; // the little colour dot shown on the product page
   background: string; // the colour the whole page turns when this item is shown
-  images: string[]; // pictures in the order they appear on the product page
+  images: string[]; // photo ids (see photoUrl) in the order they appear on the product page
   soldOutSizes: Size[];
 }
 
@@ -33,12 +33,88 @@ export interface Product {
   sizeChart?: SizeChartRow[];
 }
 
-// Where the background-free cut-outs and the full campaign photos live (in /public).
-const cutout = (id: string) => `/products/cutouts/${id}.webp`;
-const photo = (id: string) => `/lookbook/${id}.webp`;
+// Every photo exists in /public/photos in four widths, so each place on the site can
+// download only as much as it shows:
+// - "sm" 640px wide (cart, thumbnails), "md" 900px (gallery tiles),
+// - "lg" 1280px (product pages, the opened photo), "xl" 1800px (welcome page only).
+export type PhotoSize = "sm" | "md" | "lg" | "xl";
+export function photoUrl(id: string, size: PhotoSize = "lg") {
+  return `/photos/${id}${size === "lg" ? "" : `-${size}`}.webp`;
+}
 
-// The catalogue itself.
+// The "srcset" list for a photo: lets the browser pick the smallest file that still
+// looks sharp at the size the photo is shown on that screen.
+export function photoSrcSet(id: string) {
+  return `${photoUrl(id, "sm")} 640w, ${photoUrl(id, "md")} 900w, ${photoUrl(id, "lg")} 1280w`;
+}
+
+// The catalogue itself: the three looks from the studio shoot.
 export const PRODUCTS: Product[] = [
+  {
+    slug: "quilted-set",
+    name: "Quilted overshirt set", // TEMPLATE name
+    description:
+      "Black quilted overshirt with a tan contrast collar, worn with wide-leg trousers. Sold as a set.", // TEMPLATE
+    price: 280, // TEMPLATE price
+    sizes: ["XS", "S", "M", "L", "XL", "XXL"],
+    colorways: [
+      {
+        id: "black",
+        name: "Black",
+        swatch: "#1c1c1e",
+        // Deep red, taken from the rug and lamp in the photos.
+        background: "#5a1a1f",
+        // Front on the sofa, standing side view, lounging, then two close details.
+        images: ["ED248546", "ED248515", "ED248538", "ED248508", "ED248554"],
+        soldOutSizes: ["XXL"],
+      },
+    ],
+    // TEMPLATE measurements.
+    sizeChart: [
+      {
+        label: "Overshirt chest",
+        values: ["60 cm", "63 cm", "66 cm", "69 cm", "72 cm", "75 cm"],
+      },
+      {
+        label: "Overshirt length",
+        values: ["74 cm", "76 cm", "78 cm", "80 cm", "82 cm", "84 cm"],
+      },
+      {
+        label: "Trouser waist",
+        values: ["72 cm", "76 cm", "80 cm", "84 cm", "88 cm", "92 cm"],
+      },
+    ],
+  },
+  {
+    slug: "two-tone-shirt",
+    name: "Two-tone shirt", // TEMPLATE name
+    description:
+      "Brown long-sleeve shirt with a tan pocket and pointed collar, shown with pleated trousers.", // TEMPLATE
+    price: 150, // TEMPLATE price
+    sizes: ["XS", "S", "M", "L", "XL", "XXL"],
+    colorways: [
+      {
+        id: "brown",
+        name: "Brown",
+        swatch: "#7a5a3e",
+        background: "#6b4e36",
+        // Seated, side view, then the close-up of the hem and trousers.
+        images: ["ED248587", "ED248563", "ED248577"],
+        soldOutSizes: ["XS"],
+      },
+    ],
+    // TEMPLATE measurements.
+    sizeChart: [
+      {
+        label: "Chest",
+        values: ["52 cm", "55 cm", "58 cm", "61 cm", "64 cm", "67 cm"],
+      },
+      {
+        label: "Length",
+        values: ["72 cm", "74 cm", "76 cm", "78 cm", "80 cm", "82 cm"],
+      },
+    ],
+  },
   {
     slug: "denim-suit",
     name: "Denim suit", // TEMPLATE name
@@ -52,13 +128,8 @@ export const PRODUCTS: Product[] = [
         name: "Denim",
         swatch: "#3b5f86",
         background: "#2f5a7a",
-        // Front and back cut-outs, the walking shot, then a close campaign photo.
-        images: [
-          cutout("ED241552"),
-          cutout("ED241613"),
-          cutout("ED241633"),
-          photo("ED241658"),
-        ],
+        // Full front, closer front, over-the-shoulder portrait, then the back.
+        images: ["ED248595", "ED248600", "ED248607", "ED248609"],
         soldOutSizes: ["XXL"],
       },
     ],
@@ -78,86 +149,50 @@ export const PRODUCTS: Product[] = [
       },
     ],
   },
-  {
-    slug: "suede-desert-boots",
-    name: "Suede desert boots", // TEMPLATE name
-    description:
-      "Mustard suede ankle boots with a chunky crepe-style sole and contrast laces.", // TEMPLATE
-    price: 130, // TEMPLATE price
-    sizes: ["EU 39", "EU 40", "EU 41", "EU 42", "EU 43", "EU 44", "EU 45"],
-    colorways: [
-      {
-        id: "mustard",
-        name: "Mustard",
-        swatch: "#d4a017",
-        background: "#6b5212",
-        images: [cutout("ED241682"), cutout("ED241683"), cutout("ED241573")],
-        soldOutSizes: ["EU 39"],
-      },
-    ],
-    // TEMPLATE measurements.
-    sizeChart: [
-      { label: "UK size", values: ["6", "6.5", "7.5", "8", "9", "10", "10.5"] },
-      {
-        label: "Foot length",
-        values: [
-          "24.5 cm",
-          "25.2 cm",
-          "26 cm",
-          "26.7 cm",
-          "27.4 cm",
-          "28.1 cm",
-          "28.8 cm",
-        ],
-      },
-    ],
-  },
 ];
 
-// The page colour used before the visitor points at anything: deep denim.
-export const DEFAULT_BACKGROUND = "#2f5a7a";
+// The page colour used before a page picks its own: a deep, near-black charcoal that
+// suits the studio photos.
+export const DEFAULT_BACKGROUND = "#1a1a1c";
 
 // Find a product by the slug in the page address.
 export function findProduct(slug: string | undefined) {
   return PRODUCTS.find((p) => p.slug === slug);
 }
 
-// What floats on the homepage: one entry per cut-out picture. Several pictures can
-// point to the same product, and each has its own page colour, picked from the photo
-// (sky, denim, grass, the yellow tote, the gold rhino...).
-export interface HomeItem {
+// One campaign photo: its file id, a description for screen readers, and the product
+// it shows (so the gallery can link each photo to the piece in it).
+export interface Photo {
   id: string;
+  alt: string;
   product: Product;
-  colorway: Colorway;
-  image: string;
-  background: string;
 }
 
-// Helper to build a homepage entry from a product slug, a picture and a colour.
-function homeItem(
-  slug: string,
-  pictureId: string,
-  background: string,
-): HomeItem {
-  const product = findProduct(slug)!;
-  return {
-    id: pictureId,
-    product,
-    colorway: product.colorways[0],
-    image: cutout(pictureId),
-    background,
-  };
+// Helper to build a photo entry from its id, the product slug and its description.
+function photo(id: string, slug: string, alt: string): Photo {
+  return { id, alt, product: findProduct(slug)! };
 }
 
-// The homepage items, in the order they appear (left to right, top to bottom).
-export const HOME_ITEMS: HomeItem[] = [
-  homeItem("denim-suit", "ED241552", "#2f5a7a"), // denim
-  homeItem("suede-desert-boots", "ED241682", "#6b5212"), // mustard suede
-  homeItem("denim-suit", "ED241613", "#4f7a3e"), // hillside grass
-  homeItem("denim-suit", "ED241633", "#b5a127"), // yellow tote
-  homeItem("suede-desert-boots", "ED241573", "#8a6a2a"), // gold rhino
-  homeItem("denim-suit", "ED241547", "#5d93b8"), // open sky
-  homeItem("suede-desert-boots", "ED241683", "#35502f"), // cactus green
-  homeItem("denim-suit", "ED241702", "#7fa3bf"), // pale sky
-  homeItem("denim-suit", "ED241686", "#3f6a4a"), // far hills
+// Every campaign photo, in the order of the shoot. Used by the shop gallery and the
+// lookbook.
+export const PHOTOS: Photo[] = [
+  photo("ED248508", "quilted-set", "Close-up of the black quilted overshirt sleeve and hand"),
+  photo("ED248511", "quilted-set", "Wide black trousers and brown suede shoes on a red rug"),
+  photo("ED248515", "quilted-set", "Side view of the model standing in the black quilted set"),
+  photo("ED248518", "quilted-set", "Model lounging on a black leather sofa beside a red lamp"),
+  photo("ED248523", "quilted-set", "Model leaning back on the sofa in the quilted overshirt"),
+  photo("ED248525", "quilted-set", "Model stretched across the leather sofa, arms spread"),
+  photo("ED248526", "quilted-set", "Profile of the model resting an arm on the sofa"),
+  photo("ED248529", "quilted-set", "Model on the leather sofa beside a red lamp and a carved side table"),
+  photo("ED248538", "quilted-set", "Model seated with legs apart beside the red lamp"),
+  photo("ED248543", "quilted-set", "Model lying back on the sofa, eyes closed, tan collar showing"),
+  photo("ED248546", "quilted-set", "Model seated front-on on the black sofa over a red rug"),
+  photo("ED248554", "quilted-set", "Close-up of the wide black trousers and shoes on the rug"),
+  photo("ED248563", "two-tone-shirt", "Side view of the model in the brown two-tone shirt"),
+  photo("ED248577", "two-tone-shirt", "Close-up of the pleated trousers and the brown shirt hem"),
+  photo("ED248587", "two-tone-shirt", "Model seated on a woven bench in the brown shirt and dark trousers"),
+  photo("ED248595", "denim-suit", "Model in the denim suit and orange shoes beside a potted plant"),
+  photo("ED248600", "denim-suit", "Model in the double-breasted denim blazer and shorts beside a tall plant"),
+  photo("ED248607", "denim-suit", "Close portrait over the shoulder in the denim blazer"),
+  photo("ED248609", "denim-suit", "Back view of the denim suit beside a potted plant"),
 ];

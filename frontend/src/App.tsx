@@ -86,7 +86,7 @@ function App() {
     <Routes>
       {/* Pages inside the shop frame. */}
       <Route element={<ShopLayout />}>
-        {/* "/" is the welcome photo; "/shop" shows all the floating products. */}
+        {/* "/" is the welcome photo; "/shop" is the endless photo gallery. */}
         <Route index element={<WelcomePage />} />
         <Route path="shop" element={<HomePage />} />
         <Route path="product/:slug" element={<ProductPage />} />

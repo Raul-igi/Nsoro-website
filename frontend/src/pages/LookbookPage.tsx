@@ -1,65 +1,21 @@
-// LookbookPage: the full Nsoro campaign photos, shown whole (not cut out).
-// Photos sit in loose columns of different heights, like an editorial spread.
+// LookbookPage: the full Nsoro studio campaign photos (the same list the shop
+// gallery uses, from data/products.ts), in a clean grid like contact prints.
+// Hovering a photo names the piece in it.
 // Clicking a photo opens it large; the arrows or keyboard move between photos.
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { CloseIcon } from "../components/icons";
+import { PHOTOS, photoSrcSet, photoUrl } from "../data/products";
 import { useUi } from "../store/ui";
-
-// Every campaign photo, in the order of the shoot. Alt text describes each one.
-const PHOTOS = [
-  {
-    id: "ED241547",
-    alt: "Model in the denim suit standing on a rock below a wind turbine",
-  },
-  {
-    id: "ED241552",
-    alt: "Model in the denim suit and orange shirt on a grassy hill with wind turbines",
-  },
-  {
-    id: "ED241564",
-    alt: "Model leaning forward between two goats on the hillside",
-  },
-  {
-    id: "ED241573",
-    alt: "Yellow suede boot resting on a gold rhino figure on a rock",
-  },
-  { id: "ED241606", alt: "Model holding a gold rhino figure against the sky" },
-  {
-    id: "ED241613",
-    alt: "Back view of the model in the denim suit facing the turbines",
-  },
-  {
-    id: "ED241621",
-    alt: "Back of the denim blazer, a gold rhino tucked under one arm",
-  },
-  { id: "ED241633", alt: "Model walking downhill carrying a yellow tote bag" },
-  {
-    id: "ED241652",
-    alt: "Model in the denim suit standing among cactus plants",
-  },
-  {
-    id: "ED241658",
-    alt: "Close portrait in the denim blazer and orange shirt among cacti",
-  },
-  { id: "ED241669", alt: "Model crouching among cactus plants, hand on hip" },
-  { id: "ED241682", alt: "Close-up of a mustard suede desert boot on a rock" },
-  { id: "ED241683", alt: "Mustard suede boot stepping through wild plants" },
-  {
-    id: "ED241686",
-    alt: "Model walking away towards a wind turbine under a pale sky",
-  },
-  { id: "ED241702", alt: "Model striding uphill towards a wind turbine" },
-];
 
 export function LookbookPage() {
   const setBackground = useUi((s) => s.setBackground);
   // Which photo is open large (its position in the list), or null when none is.
   const [open, setOpen] = useState<number | null>(null);
 
-  // The lookbook sits on a deep denim colour taken from the suit.
+  // The lookbook sits on the same near-black as the gallery wall.
   useEffect(() => {
-    setBackground("#24405a");
+    setBackground("#121213");
   }, [setBackground]);
 
   // Keyboard controls while a photo is open: Escape closes, arrows move.
@@ -83,38 +39,42 @@ export function LookbookPage() {
           Lookbook
         </h1>
         <p className="mt-3 text-[0.9375rem] opacity-85">
-          The denim suit and suede desert boots, shot on a windy hillside.{" "}
+          Three looks, shot in the studio: the quilted overshirt set, the
+          two-tone shirt and the denim suit.{" "}
           <Link to="/shop" className="underline underline-offset-4">
             Shop the pieces
           </Link>
         </p>
       </header>
 
-      {/* The photos in 1, 2 or 3 columns depending on screen width. */}
-      <ul className="columns-1 gap-4 sm:columns-2 lg:columns-3 [&>li]:mb-4">
+      {/* The photos in 2, 3 or 4 columns depending on screen width. All photos share
+          the same 4:5 shape, so a plain grid lines them up neatly. */}
+      <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 lg:grid-cols-4">
         {PHOTOS.map((p, index) => (
-          <li key={p.id} className="break-inside-avoid">
+          <li key={p.id}>
             <button
               type="button"
               onClick={() => setOpen(index)}
-              className="block w-full overflow-hidden rounded-lg"
+              className="group relative block w-full overflow-hidden rounded-[14px]"
               aria-label={`Open photo: ${p.alt}`}
             >
               <img
-                // Two sizes of each photo: the browser picks the small one (540px) for
-                // the grid on most screens and the full one (1080px) only when the photo
-                // is shown wide (one column on a large phone, or sharp screens).
-                src={`/lookbook/${p.id}-sm.webp`}
-                srcSet={`/lookbook/${p.id}-sm.webp 540w, /lookbook/${p.id}.webp 1080w`}
-                sizes="(min-width: 1024px) 31vw, (min-width: 640px) 47vw, 92vw"
+                // The browser picks the smallest copy that's sharp at the grid size.
+                src={photoUrl(p.id, "sm")}
+                srcSet={photoSrcSet(p.id)}
+                sizes="(min-width: 1024px) 24vw, (min-width: 640px) 32vw, 48vw"
                 alt={p.alt}
-                // Only the first row loads right away; the rest load as you scroll.
-                loading={index < 3 ? "eager" : "lazy"}
+                // Only the first rows load right away; the rest load as you scroll.
+                loading={index < 8 ? "eager" : "lazy"}
                 decoding="async"
-                width={1080}
-                height={1350}
-                className="h-auto w-full transition-transform duration-500 hover:scale-[1.03] motion-reduce:transition-none"
+                width={640}
+                height={800}
+                className="aspect-[4/5] h-auto w-full object-cover transition-transform duration-500 group-hover:scale-[1.04] motion-reduce:transition-none"
               />
+              {/* The piece in the photo, shown while pointed at (computers). */}
+              <span className="pointer-events-none absolute inset-x-3 bottom-3 text-left font-mono text-[0.75rem] text-white uppercase opacity-0 transition-opacity duration-300 [text-shadow:0_1px_8px_rgb(0_0_0/0.6)] group-hover:opacity-100 group-focus-visible:opacity-100">
+                {p.product.name}
+              </span>
             </button>
           </li>
         ))}
@@ -130,9 +90,9 @@ export function LookbookPage() {
           onClick={() => setOpen(null)}
         >
           <img
-            src={`/lookbook/${PHOTOS[open].id}.webp`}
+            src={photoUrl(PHOTOS[open].id)}
             alt={PHOTOS[open].alt}
-            className="max-h-full max-w-full rounded-lg object-contain"
+            className="max-h-full max-w-full rounded-[14px] object-contain"
             onClick={(e) => e.stopPropagation()}
           />
 

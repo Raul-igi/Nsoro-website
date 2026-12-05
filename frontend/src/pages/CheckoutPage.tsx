@@ -10,6 +10,7 @@ import {
   SHIPPING_COUNTRIES,
   SHIPPING_OPTIONS,
 } from "../config/store";
+import { photoUrl } from "../data/products";
 import { resolveLine, subtotal, useCart } from "../store/cart";
 
 // Shared look for every text box on this page.
@@ -236,11 +237,12 @@ export function CheckoutPage() {
                       key={`${line.slug}-${line.colorwayId}-${line.size}`}
                       className="flex items-center gap-4"
                     >
-                      <span className="relative shrink-0 rounded-xl border border-mist bg-white p-1.5">
+                      <span className="relative shrink-0">
+                        {/* The small copy of the product's first photo, cropped to 4:5. */}
                         <img
-                          src={item.colorway.images[0]}
+                          src={photoUrl(item.colorway.images[0], "sm")}
                           alt=""
-                          className="size-16 object-contain"
+                          className="aspect-[4/5] w-14 rounded-lg border border-mist object-cover"
                         />
                         <span className="absolute -top-2 -right-2 grid size-6 place-items-center rounded-full bg-ink text-xs text-white">
                           {line.quantity}

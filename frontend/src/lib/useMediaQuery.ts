@@ -16,8 +16,9 @@ export function useMediaQuery(query: string) {
   );
 }
 
-// The screens that get the one-product-at-a-time scrolling shop:
+// The screens that get the touch layout of the product page (pictures side by side,
+// swiped left and right):
 // - devices that can't hover (phones and tablets with no mouse), or
-// - very narrow windows (phone-sized), where the scattered layout gets cramped.
-// Everything else (computers with a mouse) keeps the scattered, hover-to-colour shop.
+// - very narrow windows (phone-sized), where the stacked layout gets cramped.
+// Everything else (computers with a mouse) gets the stacked pictures.
 export const SCROLL_SHOP_QUERY = "(hover: none), (max-width: 639px)";

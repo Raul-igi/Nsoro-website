@@ -1,369 +1,734 @@
-// HomePage (shown at /shop): the shop page with all the campaign cut-outs.
-// Visitors arrive here from the welcome page's Discover button. It has two layouts:
-// - Computers with a mouse: the cut-outs float scattered across the page, and pointing
-//   at one turns the whole page that item's colour (like the Skylark inspo).
-// - Phones, tablets and other touch screens (no mouse to hover with): one product
-//   fills the screen at a time, swiping slides to the next one (looping round at the
-//   end), and the page turns each product's colour as it slides in.
-// Clicking (or tapping) an item opens its product page.
+// HomePage (shown at /shop): the photo gallery wall.
+// Every campaign photo sits on a dark wall of rounded tiles. Visitors drag (or flick,
+// or scroll with a trackpad) in any direction:
+// - sideways the wall never ends: it keeps repeating to the left and right;
+// - up and down it has a top and a bottom. Pulling past either end stretches a little
+//   and springs back, like scrolling past the end of a page on a phone.
+// Photos drift gently inside their frames as the wall moves, which gives
+// a sense of depth. Tapping a photo grows it to fill the screen, with the piece's
+// name, price and a button to its product page.
+//
+// Built for speed (see the performance notes in memory / README):
+// - Only enough columns to cover the screen (plus a margin) exist. When a column leaves
+//   the left or right edge it wraps around to the other side, so the wall looks endless
+//   sideways while the page holds only a few dozen tiles.
+// - While moving, tiles are positioned directly (not by React re-rendering), once per
+//   screen refresh, using only "transform", which the graphics chip handles cheaply.
+// - Each tile picks the smallest photo file that looks sharp at its size.
 import {
+  useCallback,
   useEffect,
+  useLayoutEffect,
+  useMemo,
   useRef,
   useState,
-  type TouchEvent,
-  type WheelEvent,
+  type PointerEvent as ReactPointerEvent,
 } from "react";
 import { Link } from "react-router";
+import { CloseIcon } from "../components/icons";
 import { formatPrice } from "../config/store";
-import { HOME_ITEMS } from "../data/products";
-import { SCROLL_SHOP_QUERY, useMediaQuery } from "../lib/useMediaQuery";
+import { PHOTOS, photoSrcSet, photoUrl, type Photo } from "../data/products";
+import { shade } from "../lib/color";
+import { useMediaQuery } from "../lib/useMediaQuery";
 import { useUi } from "../store/ui";
 
-// Picks the layout that suits the device.
+// The wall's own colour: near-black, like a dark gallery wall.
+const WALL_COLOUR = "#121213";
+
+// How the wall is measured. Phones get bigger tiles (about two across), computers
+// smaller ones (about four across), with a small gap between them.
+interface Layout {
+  tileW: number; // tile width in pixels
+  tileH: number; // tile height (photos are 4:5, so 1.25 x the width)
+  gap: number;
+  cellW: number; // tile plus gap: the distance from one tile to the next
+  cellH: number;
+  cols: number; // how many columns and rows of tiles exist
+  rows: number;
+  width: number; // the width of one full sideways repeat of the wall
+  height: number; // the wall's full height, from its top edge to its bottom edge
+}
+
+// Space kept clear above the wall's top (for the header) and below its bottom.
+const TOP_SPACE = 88;
+const BOTTOM_SPACE = 24;
+
+// Work out the tile sizes for a screen. There are always enough columns to cover the
+// screen plus one spare on each side, so a column wrapping from one edge to the other
+// always does so off-screen. There are enough rows for every photo to appear, and for
+// the wall to be at least a little taller than the screen so there's something to scroll.
+function measure(viewW: number, viewH: number): Layout {
+  const phone = viewW < 640;
+  const tileW = Math.round(
+    phone ? viewW * 0.56 : Math.min(Math.max(viewW * 0.24, 220), 420),
+  );
+  const tileH = Math.round(tileW * 1.25);
+  const gap = phone ? 8 : 12;
+  const cellW = tileW + gap;
+  const cellH = tileH + gap;
+  const cols = Math.max(6, Math.ceil(viewW / cellW) + 2);
+  const rows = Math.max(
+    Math.ceil(PHOTOS.length / cols) + 1,
+    Math.ceil(viewH / cellH) + 1,
+  );
+  return {
+    tileW,
+    tileH,
+    gap,
+    cellW,
+    cellH,
+    cols,
+    rows,
+    width: cols * cellW,
+    // The rows, minus the last gap, plus the half tile the lowered columns stick out.
+    height: rows * cellH - gap + cellH / 2,
+  };
+}
+
+// How far up and down the wall may be moved. "max" shows the wall's top just under the
+// header; "min" shows its bottom just above the screen's bottom edge. (If the whole wall
+// fits on the screen, it just sits in the middle.)
+function verticalLimits(layout: Layout, viewH: number) {
+  const max = TOP_SPACE;
+  const min = viewH - BOTTOM_SPACE - layout.height;
+  if (min > max) {
+    const middle = (viewH - layout.height) / 2;
+    return { min: middle, max: middle };
+  }
+  return { min, max };
+}
+
+// Keep a number between a lowest and a highest value.
+function clamp(value: number, min: number, max: number) {
+  return Math.min(max, Math.max(min, value));
+}
+
+// Keep a number inside 0..size, wrapping round like a clock (works for negatives too).
+function wrap(value: number, size: number) {
+  return ((value % size) + size) % size;
+}
+
+// Which photo goes in which tile. Stepping through the photos 7 at a time spreads them
+// out, so the same look (or the same photo) never sits right next to itself. The
+// seated front-on photo goes in the first tile, which starts in the middle of the screen.
+const START_PHOTO = Math.max(
+  0,
+  PHOTOS.findIndex((p) => p.id === "ED248546"),
+);
+function photoForTile(tile: number) {
+  return (START_PHOTO + tile * 7) % PHOTOS.length;
+}
+
+// Physics for the flick: how quickly a released wall slows down (per 16 ms frame),
+// and the speed at which it is considered stopped.
+const FRICTION = 0.94;
+const STOP_SPEED = 0.02; // pixels per millisecond
+// Pulling past the top or bottom: the wall follows the finger only this much (it
+// feels like stretching), and on release it springs back this much of the way per frame.
+const STRETCH = 0.35;
+const SPRING = 0.18;
+// A press that moves less than this many pixels is a tap (opens the photo), not a drag.
+const TAP_DISTANCE = 6;
+// How far a photo drifts inside its frame (as a share of the frame), for the depth effect.
+const DRIFT = 0.05;
+
+// The page: the wall, the "drag to explore" hint, and the opened photo.
 export function HomePage() {
-  const scrollLayout = useMediaQuery(SCROLL_SHOP_QUERY);
-
-  return (
-    <>
-      <h1 className="sr-only">Nsoro shop</h1>
-      {scrollLayout ? <SwipeShop /> : <ScatterShop />}
-    </>
-  );
-}
-
-// A repeatable "random" number between 0 and 1 for a given seed, so the scattered
-// layout looks loose but stays exactly the same on every visit.
-function seeded(seed: number) {
-  const x = Math.sin(seed * 9301 + 49297) * 233280;
-  return x - Math.floor(x);
-}
-
-// ScatterShop: the mouse layout. Items float in a loose grid; hovering one changes
-// the page colour, and the colour stays after the pointer leaves.
-function ScatterShop() {
   const setBackground = useUi((s) => s.setBackground);
+  const reduceMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
 
-  return (
-    <main className="px-4 pt-28 pb-24 sm:px-8 sm:pt-32">
-      {/* The scattered grid: 3 columns on tablets, 5 on wide screens. */}
-      <ul className="grid grid-cols-2 gap-x-4 gap-y-10 sm:grid-cols-3 sm:gap-y-16 lg:grid-cols-5 lg:gap-y-20">
-        {HOME_ITEMS.map((item, index) => {
-          // Nudge each item a little off the grid and vary its size, for the loose look.
-          // The nudge is a share of the item's own size, so it shrinks on small screens.
-          const nudgeX = (seeded(index + 1) - 0.5) * 30;
-          const nudgeY = (seeded(index + 101) - 0.5) * 30;
-          const size = 70 + seeded(index + 201) * 25; // percent of the column width
-
-          return (
-            <li key={item.id} className="flex justify-center">
-              {/* The item: a link to its product page, already set to this colour. */}
-              <Link
-                to={`/product/${item.product.slug}?color=${item.colorway.id}`}
-                onMouseEnter={() => setBackground(item.background)}
-                onFocus={() => setBackground(item.background)}
-                aria-label={`${item.product.name}, ${formatPrice(item.product.price)}`}
-                className="float-item group relative block"
-                style={{
-                  width: `${size}%`,
-                  transform: `translate(${nudgeX}%, ${nudgeY}%)`,
-                }}
-              >
-                {/* Portrait-shaped box, since most cut-outs are of a standing model. */}
-                <img
-                  src={item.image}
-                  alt=""
-                  loading={index < 10 ? "eager" : "lazy"}
-                  className="aspect-[3/4] w-full object-contain drop-shadow-[0_10px_18px_rgb(0_0_0/0.25)]"
-                />
-
-                {/* Name and price, shown only while pointed at or focused. */}
-                <span className="pointer-events-none absolute -bottom-4 left-1/2 -translate-x-1/2 text-center font-mono whitespace-nowrap text-xs opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
-                  {item.product.name} / {formatPrice(item.product.price)}
-                </span>
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
-    </main>
+  // The wall's measurements, re-worked out when the window changes size.
+  const [layout, setLayout] = useState(() =>
+    measure(window.innerWidth, window.innerHeight),
   );
-}
-
-// SwipeShop: the touch layout (phones, tablets, narrow windows). One product fills
-// the screen at a time, and the products move under your finger (like Skylark):
-// - While you drag, the stack follows your finger exactly. The current product slides
-//   away, fading and shrinking slightly, while the next one slides in and grows.
-//   You can stop halfway and hold it there.
-// - When you let go, it finishes moving to the next product if you dragged far enough
-//   (or flicked quickly); otherwise it springs back to the current one.
-// The page takes each product's colour, a counter shows the position, and it loops in
-// both directions: after the last product comes the first.
-//
-// Built for smoothness on phones:
-// - The page never really scrolls. All products sit in one tall stack inside a fixed
-//   full-screen frame, and we slide that stack ourselves. (Real scrolling caused
-//   problems on iPhone Safari: resizing, getting stuck, pictures not drawn.)
-// - While the finger moves, the stack is moved directly (not by re-building the page
-//   in React on every tiny movement), once per screen refresh, and only the products
-//   near the screen are touched. Only cheap effects are used (slide, fade, scale);
-//   blur and shadows were too heavy for phones and made the swipe stutter.
-//
-// How the loop works: the stack is [copy of LAST, product 1 ... product 9, copy of
-// FIRST]. Moving past product 9 lands on the copy of the first; once the move ends, the
-// stack jumps (with no animation) to the real product 1, which looks identical, so you
-// never see the jump. Going back from product 1 works the same way.
-
-// The stack, with the two copies at its ends. "Slots" are positions in this stack.
-const STACK = [HOME_ITEMS[HOME_ITEMS.length - 1], ...HOME_ITEMS, HOME_ITEMS[0]];
-const FIRST_SLOT = 1;
-const LAST_SLOT = HOME_ITEMS.length;
-const SLIDE_MS = 450; // how long the finishing (or spring-back) move takes
-const EASE = "cubic-bezier(0.22, 1, 0.36, 1)"; // fast start, gentle landing
-const COMMIT_SHARE = 0.2; // drag past 20% of the screen to move on when letting go
-const FLICK_SPEED = 0.5; // ...or flick faster than this (pixels per millisecond)
-
-// Turn a slot (which may be one of the copies) into the real product number, 0 to 8.
-function realIndex(slotNumber: number) {
-  const n = HOME_ITEMS.length;
-  return (((slotNumber - 1) % n) + n) % n;
-}
-
-function SwipeShop() {
-  const setBackground = useUi((s) => s.setBackground);
-  // The product shown (0 to 8): drives the counter and the page colour. It's the only
-  // thing React re-renders, and only when it changes (not on every finger movement).
-  const [active, setActive] = useState(0);
+  // The photo opened full screen (its number in PHOTOS) and where its tile was on
+  // screen, so the photo can grow out of (and shrink back into) that tile.
+  const [opened, setOpened] = useState<{
+    index: number;
+    from: DOMRect | null;
+  } | null>(null);
+  // Whether the visitor has moved the wall yet (hides the hint once they have).
+  const [explored, setExplored] = useState(false);
 
   // Everything that changes many times a second lives in refs (not React state), so
-  // updating it doesn't make React rebuild the page.
+  // changing it doesn't make React rebuild the page.
   const frameRef = useRef<HTMLElement | null>(null);
-  const trackRef = useRef<HTMLDivElement | null>(null);
-  const sectionRefs = useRef<(HTMLElement | null)[]>([]);
-  const pos = useRef(FIRST_SLOT); // where the stack is now, in slots (e.g. 3.4)
-  const moving = useRef(false); // true while a finishing move is running
-  const startSlot = useRef(FIRST_SLOT); // the product the current drag started on
+  const tileRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const imgRefs = useRef<(HTMLImageElement | null)[]>([]);
+  const offset = useRef({ x: 0, y: 0 }); // how far the wall has been moved
+  const velocity = useRef({ x: 0, y: 0 }); // flick speed, pixels per ms
   const frameRequest = useRef(0); // the pending screen-refresh update, if any
-  // The current touch: where it started, where and when the finger was last seen, how
-  // fast it was moving (+ up / - down, pixels per ms), and whether it's an up/down drag.
-  const touch = useRef<{
+  const lastFrame = useRef(0); // time of the previous coasting frame
+  const dragged = useRef(false); // true if the current press turned into a drag
+  const press = useRef<{
+    id: number;
+    startX: number;
+    startY: number;
     x: number;
     y: number;
-    lastY: number;
-    lastT: number;
-    speed: number;
-    vertical: boolean | null;
+    t: number;
   } | null>(null);
 
-  // Draw the stack at a position. With `animated`, the browser glides there smoothly;
-  // without it, it moves instantly (used while the finger drags, and for the loop jump).
-  // Each product near the screen fades and shrinks with its distance from the centre;
-  // products further away are simply hidden.
-  function draw(position: number, animated: boolean) {
-    pos.current = position;
-    const track = trackRef.current;
-    if (!track) return;
-    const transition = animated ? `${SLIDE_MS}ms ${EASE}` : "0s";
-    track.style.transition = `transform ${transition}`;
-    track.style.transform = `translate3d(0, ${-position * 100}%, 0)`;
-    sectionRefs.current.forEach((section, index) => {
-      if (!section) return;
-      const d = Math.min(Math.abs(index - position), 1);
-      section.style.transition = `opacity ${transition}, transform ${transition}`;
-      section.style.opacity = String(1 - d);
-      section.style.transform = `scale(${1 - 0.08 * d})`;
-    });
-    // Update the counter and page colour once the nearest product changes.
-    setActive(realIndex(Math.round(position)));
-  }
-
-  // Place the stack on the first product as soon as the page appears.
+  // The wall uses the dark gallery colour, and the page stays still underneath it
+  // (no pull-to-refresh or trackpad "back" swipe while dragging). Both are undone on leave.
   useEffect(() => {
-    draw(FIRST_SLOT, false);
-    return () => cancelAnimationFrame(frameRequest.current);
-    // Runs once on purpose: draw only touches refs and a state setter.
-  }, []);
-
-  // Fade the page to the colour of the product nearest the centre.
-  useEffect(() => {
-    setBackground(HOME_ITEMS[active].background);
-  }, [active, setBackground]);
-
-  // While this layout is shown, stop the phone's pull-to-refresh and "bounce" so a
-  // swipe down at the top doesn't reload the page. Switched back on when leaving.
-  useEffect(() => {
+    setBackground(WALL_COLOUR);
     const root = document.documentElement;
     root.style.overscrollBehavior = "none";
     return () => {
       root.style.overscrollBehavior = "";
     };
+  }, [setBackground]);
+
+  // Re-measure the wall when the window is resized or a phone is rotated.
+  useEffect(() => {
+    const onResize = () =>
+      setLayout(measure(window.innerWidth, window.innerHeight));
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
   }, []);
 
-  // Glide one product forward (+1), back (-1), or back to where we started (0),
-  // counting from the product the gesture began on. When it lands on a copy at either
-  // end, jump instantly to the real product it copies.
-  function settle(step: -1 | 0 | 1, from = Math.round(pos.current)) {
-    moving.current = true;
-    const target = from + step;
-    draw(target, true);
-    window.setTimeout(() => {
-      if (target > LAST_SLOT) draw(FIRST_SLOT, false);
-      else if (target < FIRST_SLOT) draw(LAST_SLOT, false);
-      moving.current = false;
-    }, SLIDE_MS + 30);
-  }
+  // The tiles: one per column and row, each with its photo. The first tile showing a
+  // given photo is the "real" one; repeats are skipped by screen readers and the Tab
+  // key, so each photo is announced once.
+  const tiles = useMemo(() => {
+    const seen = new Set<number>();
+    const list: { col: number; row: number; photo: number; repeat: boolean }[] =
+      [];
+    for (let row = 0; row < layout.rows; row++) {
+      for (let col = 0; col < layout.cols; col++) {
+        const photo = photoForTile(row * layout.cols + col);
+        list.push({ col, row, photo, repeat: seen.has(photo) });
+        seen.add(photo);
+      }
+    }
+    return list;
+  }, [layout]);
 
-  // Finger down: remember where and when.
-  function onTouchStart(e: TouchEvent) {
-    if (moving.current) return;
-    const t = e.touches[0];
-    startSlot.current = Math.round(pos.current);
-    touch.current = {
-      x: t.clientX,
-      y: t.clientY,
-      lastY: t.clientY,
-      lastT: performance.now(),
-      speed: 0,
-      vertical: null,
+  // Place every tile for the wall's current offset. Sideways, each tile wraps to the far
+  // side once it's a whole tile past an edge; up and down, the wall simply moves. Odd columns sit half a tile lower than even
+  // ones, so the wall reads as a staggered collage rather than a plain grid.
+  // The photo inside each tile is nudged a little against its position on screen, so
+  // photos seem to sit slightly behind the wall (the depth "drift").
+  const draw = useCallback(() => {
+    const { cellW, cellH, tileW, tileH, width } = layout;
+    const viewW = window.innerWidth;
+    const viewH = window.innerHeight;
+    tiles.forEach((tile, i) => {
+      const el = tileRefs.current[i];
+      if (!el) return;
+      const stagger = tile.col % 2 ? cellH / 2 : 0;
+      const x = wrap(tile.col * cellW + offset.current.x + cellW, width) - cellW;
+      const y = tile.row * cellH + stagger + offset.current.y;
+      el.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+      const img = imgRefs.current[i];
+      if (img && !reduceMotion) {
+        // -1 at the left/top edge of the screen, +1 at the right/bottom edge.
+        const fromCentreX = (x + tileW / 2 - viewW / 2) / viewW;
+        const fromCentreY = (y + tileH / 2 - viewH / 2) / viewH;
+        img.style.transform = `translate3d(${-fromCentreX * DRIFT * 100}%, ${-fromCentreY * DRIFT * 100}%, 0) scale(1.12)`;
+      }
+    });
+  }, [layout, tiles, reduceMotion]);
+
+  // The wall's current up/down limits (see verticalLimits).
+  const limits = useCallback(
+    () => verticalLimits(layout, window.innerHeight),
+    [layout],
+  );
+
+  // Start at the top of the wall with the first tile centred sideways, and re-place
+  // everything whenever the layout changes (keeping the wall within its top and
+  // bottom). Runs before the browser paints, so nothing jumps.
+  const placed = useRef(false);
+  useLayoutEffect(() => {
+    const { min, max } = limits();
+    if (!placed.current) {
+      offset.current = { x: (window.innerWidth - layout.tileW) / 2, y: max };
+      placed.current = true;
+    }
+    offset.current.y = clamp(offset.current.y, min, max);
+    draw();
+  }, [draw, layout, limits]);
+
+  // Move the wall by some pixels and redraw on the next screen refresh (at most once
+  // per refresh, however many movements arrive in between).
+  // Up and down, a finger drag ("stretch") can pull a little past the top or bottom,
+  // with resistance; the wheel and trackpad simply stop at the ends.
+  const moveBy = useCallback(
+    (dx: number, dy: number, stretch: boolean) => {
+      const { min, max } = limits();
+      const y = offset.current.y;
+      offset.current.x += dx;
+      if (!stretch) offset.current.y = clamp(y + dy, min, max);
+      else if (y > max || y < min) offset.current.y = y + dy * STRETCH;
+      else offset.current.y = y + dy;
+      cancelAnimationFrame(frameRequest.current);
+      frameRequest.current = requestAnimationFrame(draw);
+    },
+    [draw, limits],
+  );
+
+  // After a release: keep the wall gliding, slowing a little each frame until it stops.
+  // If it's past the top or bottom (pulled there, or carried there by a flick), the
+  // up/down glide stops and the wall springs back to the edge instead.
+  // (A named function, so each frame can ask for the next one by name.)
+  const coast = useCallback(
+    function coastFrame(now: number) {
+      const dt = Math.min(48, now - lastFrame.current || 16);
+      lastFrame.current = now;
+      const v = velocity.current;
+      const { min, max } = limits();
+      offset.current.x += v.x * dt;
+      offset.current.y += v.y * dt;
+      const slow = FRICTION ** (dt / 16);
+      v.x *= slow;
+      v.y *= slow;
+      // Past an end: drop the up/down speed and ease back towards the edge.
+      const edge = clamp(offset.current.y, min, max);
+      const overshoot = offset.current.y - edge;
+      if (overshoot) {
+        v.y = 0;
+        offset.current.y =
+          Math.abs(overshoot) < 0.5
+            ? edge
+            : edge + overshoot * (1 - SPRING) ** (dt / 16);
+      }
+      draw();
+      if (Math.hypot(v.x, v.y) > STOP_SPEED || offset.current.y !== edge) {
+        frameRequest.current = requestAnimationFrame(coastFrame);
+      }
+    },
+    [draw, limits],
+  );
+
+  // Glide the wall smoothly by a set distance (keyboard arrows, focusing a tile),
+  // stopping at the top or bottom of the wall.
+  const glideBy = useCallback(
+    (dx: number, wantedDy: number) => {
+      cancelAnimationFrame(frameRequest.current);
+      const start = { ...offset.current };
+      const { min, max } = limits();
+      const dy = clamp(start.y + wantedDy, min, max) - start.y;
+      const began = performance.now();
+      const duration = reduceMotion ? 1 : 450;
+      const step = (now: number) => {
+        const t = Math.min(1, (now - began) / duration);
+        const eased = 1 - (1 - t) ** 3; // fast start, gentle landing
+        offset.current = { x: start.x + dx * eased, y: start.y + dy * eased };
+        draw();
+        if (t < 1) frameRequest.current = requestAnimationFrame(step);
+      };
+      frameRequest.current = requestAnimationFrame(step);
+    },
+    [draw, reduceMotion, limits],
+  );
+
+  // Stop any running animation when leaving the page.
+  useEffect(() => () => cancelAnimationFrame(frameRequest.current), []);
+
+  // Press down (finger, mouse or pen): stop any glide and remember where it started.
+  // The movement and release are followed on the whole window, so a drag keeps working
+  // even if the pointer slides over the header.
+  function onPointerDown(e: ReactPointerEvent) {
+    if (e.button !== 0 || opened) return;
+    cancelAnimationFrame(frameRequest.current);
+    velocity.current = { x: 0, y: 0 };
+    dragged.current = false;
+    press.current = {
+      id: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      x: e.clientX,
+      y: e.clientY,
+      t: performance.now(),
     };
   }
 
-  // Finger moving: once it's clearly an up/down drag, move the stack with it (at most
-  // one screen either way), drawing at most once per screen refresh.
-  function onTouchMove(e: TouchEvent) {
-    const start = touch.current;
-    if (!start) return;
-    const t = e.touches[0];
-    const dy = start.y - t.clientY;
-    const dx = start.x - t.clientX;
-    // Decide once, after a few pixels, whether this is an up/down drag at all.
-    if (start.vertical === null && Math.hypot(dx, dy) > 8) {
-      start.vertical = Math.abs(dy) > Math.abs(dx);
-    }
-    if (!start.vertical) return;
-    // Measure the finger's speed from its previous position, smoothing out jitter.
-    const now = performance.now();
-    const instant = (start.lastY - t.clientY) / Math.max(1, now - start.lastT);
-    start.speed = start.speed * 0.4 + instant * 0.6;
-    start.lastY = t.clientY;
-    start.lastT = now;
-    // Where the stack should be: the slot we started on plus the drag distance.
-    const height = frameRef.current?.clientHeight || window.innerHeight;
-    const target = startSlot.current + Math.max(-1, Math.min(1, dy / height));
-    cancelAnimationFrame(frameRequest.current);
-    frameRequest.current = requestAnimationFrame(() => draw(target, false));
-  }
-
-  // Finger up: move on if dragged far enough or flicked quickly; otherwise spring back.
-  // A touch that never became a drag is a tap, so tapping a product still opens it.
-  function onTouchEnd() {
-    const start = touch.current;
-    touch.current = null;
-    if (!start || !start.vertical) return;
-    cancelAnimationFrame(frameRequest.current);
-    // How far the stack was dragged from the starting product (in screens), and how
-    // fast the finger was going (only if it was still moving just before lifting).
-    const offset = pos.current - startSlot.current;
-    const speed = performance.now() - start.lastT < 100 ? start.speed : 0;
-    if (offset > COMMIT_SHARE || speed > FLICK_SPEED)
-      settle(1, startSlot.current);
-    else if (offset < -COMMIT_SHARE || speed < -FLICK_SPEED)
-      settle(-1, startSlot.current);
-    else settle(0, startSlot.current);
-  }
-
-  // Mouse wheel and trackpad (for narrow computer windows): one product per gesture.
-  function onWheel(e: WheelEvent) {
-    if (moving.current || Math.abs(e.deltaY) < 10) return;
-    settle(e.deltaY > 0 ? 1 : -1);
-  }
-
-  // Keyboard: arrow and page keys move between products.
+  // Follow the pointer while it's pressed, and let go into a glide when it's released.
   useEffect(() => {
+    const onMove = (e: PointerEvent) => {
+      const p = press.current;
+      if (!p || e.pointerId !== p.id) return;
+      // Only becomes a drag after a few pixels, so a slightly shaky tap still opens.
+      if (
+        !dragged.current &&
+        Math.hypot(e.clientX - p.startX, e.clientY - p.startY) > TAP_DISTANCE
+      ) {
+        dragged.current = true;
+        frameRef.current?.classList.add("is-dragging");
+        setExplored(true);
+      }
+      if (!dragged.current) return;
+      // Measure the speed from the previous position, smoothing out jitter.
+      const now = performance.now();
+      const dt = Math.max(1, now - p.t);
+      const dx = e.clientX - p.x;
+      const dy = e.clientY - p.y;
+      velocity.current = {
+        x: velocity.current.x * 0.3 + (dx / dt) * 0.7,
+        y: velocity.current.y * 0.3 + (dy / dt) * 0.7,
+      };
+      p.x = e.clientX;
+      p.y = e.clientY;
+      p.t = now;
+      moveBy(dx, dy, true);
+    };
+    const onUp = (e: PointerEvent) => {
+      const p = press.current;
+      if (!p || e.pointerId !== p.id) return;
+      press.current = null;
+      frameRef.current?.classList.remove("is-dragging");
+      // Forget the drag just after this release, once the browser has sent (and
+      // openTile has ignored) the click that follows it, so the next tap or Enter
+      // key press opens a photo again.
+      window.setTimeout(() => {
+        dragged.current = false;
+      }, 0);
+      // Glide on if the pointer was still moving just before it was released;
+      // otherwise stand still (the glide also springs the wall back if it was pulled
+      // past the top or bottom).
+      if (!dragged.current) return;
+      if (performance.now() - p.t >= 80) velocity.current = { x: 0, y: 0 };
+      lastFrame.current = performance.now();
+      frameRequest.current = requestAnimationFrame(coast);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+    };
+  }, [moveBy, coast]);
+
+  // Mouse wheel and two-finger trackpad scrolling move the wall too: sideways endlessly,
+  // up and down until the top or bottom.
+  // (Added by hand because React's own wheel listener isn't allowed to stop the page
+  // from scrolling or the browser from going "back" on a sideways swipe.)
+  useEffect(() => {
+    const frame = frameRef.current;
+    if (!frame) return;
+    const onWheel = (e: WheelEvent) => {
+      if (opened) return;
+      e.preventDefault();
+      cancelAnimationFrame(frameRequest.current);
+      // Shift + wheel on a plain mouse moves sideways.
+      const sideways = e.shiftKey && !e.deltaX;
+      moveBy(-(sideways ? e.deltaY : e.deltaX), sideways ? 0 : -e.deltaY, false);
+      setExplored(true);
+    };
+    frame.addEventListener("wheel", onWheel, { passive: false });
+    return () => frame.removeEventListener("wheel", onWheel);
+  }, [moveBy, opened]);
+
+  // Keyboard: arrow keys glide the wall one tile at a time.
+  useEffect(() => {
+    if (opened) return;
     const onKey = (e: KeyboardEvent) => {
-      if (moving.current) return;
-      if (e.key === "ArrowDown" || e.key === "PageDown") settle(1);
-      if (e.key === "ArrowUp" || e.key === "PageUp") settle(-1);
+      const moves: Record<string, [number, number]> = {
+        ArrowLeft: [layout.cellW, 0],
+        ArrowRight: [-layout.cellW, 0],
+        ArrowUp: [0, layout.cellH],
+        ArrowDown: [0, -layout.cellH],
+      };
+      const move = moves[e.key];
+      if (!move) return;
+      e.preventDefault();
+      glideBy(move[0], move[1]);
+      setExplored(true);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  });
+  }, [layout, glideBy, opened]);
+
+  // Tabbing to a tile that's partly off-screen glides the wall to bring it into view.
+  function onTileFocus(i: number) {
+    const rect = tileRefs.current[i]?.getBoundingClientRect();
+    if (!rect) return;
+    const margin = 80;
+    let dx = 0;
+    let dy = 0;
+    if (rect.left < margin) dx = margin - rect.left;
+    else if (rect.right > window.innerWidth - margin)
+      dx = window.innerWidth - margin - rect.right;
+    if (rect.top < margin) dy = margin - rect.top;
+    else if (rect.bottom > window.innerHeight - margin)
+      dy = window.innerHeight - margin - rect.bottom;
+    if (dx || dy) glideBy(dx, dy);
+  }
+
+  // A tap (not a drag) on a tile opens its photo, growing out of the tile.
+  function openTile(i: number) {
+    if (dragged.current) return;
+    const rect = tileRefs.current[i]?.getBoundingClientRect() ?? null;
+    setOpened({ index: tiles[i].photo, from: rect });
+  }
+
+  // Pointing at a tile softly tints the wall with that piece's colour (mouse only).
+  function tint(photo: Photo) {
+    if (press.current) return;
+    setBackground(shade(photo.product.colorways[0].background, -0.55));
+  }
 
   return (
     <>
-      {/* The fixed full-screen frame. It hides everything outside one screen, sits on
-          a layer above the coloured background (z-[1]), and touch-none tells the
-          phone not to scroll or zoom here, because we move the products ourselves. */}
+      <h1 className="sr-only">Nsoro shop</h1>
+
+      {/* The wall: a fixed full-screen frame that hides everything outside the screen.
+          touch-none tells phones not to scroll or zoom here, because we move the wall
+          ourselves. It sits above the coloured background (z-[1]) and under the header. */}
       <main
         ref={frameRef}
-        className="fixed inset-0 z-[1] touch-none overflow-hidden"
-        onTouchStart={onTouchStart}
-        onTouchMove={onTouchMove}
-        onTouchEnd={onTouchEnd}
-        onTouchCancel={() => {
-          touch.current = null;
-          if (!moving.current) settle(0);
-        }}
-        onWheel={onWheel}
+        onPointerDown={onPointerDown}
+        aria-label="Photo gallery. Drag or use the arrow keys to explore."
+        className="gallery-wall fixed inset-0 z-[1] touch-none overflow-hidden select-none"
       >
-        {/* The stack of products. Its position is set by draw() above, not here, so
-            React never resets it. will-change keeps it on the phone's graphics chip. */}
-        <div
-          ref={trackRef}
-          className="flex h-full flex-col will-change-transform"
-        >
-          {STACK.map((item, index) => {
-            // The first and last entries are only copies used for looping, so screen
-            // readers and the keyboard skip them.
-            const isCopy = index < FIRST_SLOT || index > LAST_SLOT;
+        {/* One wrapper for all tiles, so they can shrink back together while dragging. */}
+        <div className="gallery-tiles absolute inset-0">
+          {tiles.map((tile, i) => {
+            const photo = PHOTOS[tile.photo];
+            const label = `${photo.product.name} / ${formatPrice(photo.product.price)}`;
             return (
-              // One screen-height section per product; draw() fades and scales it.
-              <section
-                key={isCopy ? `${item.id}-copy-${index}` : item.id}
+              // The tile's position is set by draw() above, not here, so React never
+              // resets it. Its size comes from the layout.
+              <div
+                key={`${tile.col}-${tile.row}`}
                 ref={(el) => {
-                  sectionRefs.current[index] = el;
+                  tileRefs.current[i] = el;
                 }}
-                aria-hidden={isCopy || undefined}
-                className="flex h-full shrink-0 flex-col items-center justify-center px-6 pt-16 will-change-[opacity,transform]"
+                className="absolute top-0 left-0 will-change-transform"
+                style={{ width: layout.tileW, height: layout.tileH }}
+                aria-hidden={tile.repeat || undefined}
               >
-                {/* The product picture with its name and price; tapping opens it. */}
-                <Link
-                  to={`/product/${item.product.slug}?color=${item.colorway.id}`}
-                  aria-label={`${item.product.name}, ${formatPrice(item.product.price)}`}
-                  tabIndex={isCopy ? -1 : undefined}
-                  // Tabbing to a product with the keyboard slides it into view.
-                  onFocus={() => !isCopy && draw(index, true)}
-                  draggable={false}
-                  className="flex flex-col items-center"
+                {/* The tile itself: a button that opens the photo. It fades and grows
+                    in when the page opens, the middle tiles first (delay by distance). */}
+                <button
+                  type="button"
+                  tabIndex={tile.repeat ? -1 : undefined}
+                  onClick={() => openTile(i)}
+                  onFocus={() => onTileFocus(i)}
+                  onMouseEnter={() => tint(photo)}
+                  aria-label={`${photo.alt}. ${label}`}
+                  className="gallery-tile group relative block size-full overflow-hidden rounded-[14px] bg-white/5"
+                  style={{
+                    animationDelay: `${Math.min(tile.col + tile.row, 8) * 60}ms`,
+                  }}
                 >
-                  {/* No shadow filter here: filters are slow to redraw while moving. */}
+                  {/* The photo, a little larger than its frame so it has room to drift. */}
                   <img
-                    src={item.image}
+                    ref={(el) => {
+                      imgRefs.current[i] = el;
+                    }}
+                    src={photoUrl(photo.id, "md")}
+                    srcSet={photoSrcSet(photo.id)}
+                    sizes={`${layout.tileW}px`}
                     alt=""
-                    // All pictures load up front (they're small) so swiping never waits,
-                    // but the first product gets top priority and the rest go after it.
-                    loading="eager"
-                    fetchPriority={index === FIRST_SLOT ? "high" : "low"}
-                    decoding="async"
                     draggable={false}
-                    className="max-h-[60svh] w-auto max-w-[80vw] object-contain"
+                    decoding="async"
+                    // The tiles near the middle load first; the rest follow.
+                    fetchPriority={tile.col + tile.row < 3 ? "high" : "low"}
+                    className="pointer-events-none size-full object-cover will-change-transform"
                   />
-                  <span className="mt-6 font-mono text-xs">
-                    {item.product.name} / {formatPrice(item.product.price)}
+
+                  {/* Name and price, shown while pointed at or focused (computers). */}
+                  <span className="pointer-events-none absolute inset-x-3 bottom-3 translate-y-1 font-mono text-[0.75rem] text-white uppercase opacity-0 transition duration-300 [text-shadow:0_1px_8px_rgb(0_0_0/0.6)] group-hover:translate-y-0 group-hover:opacity-100 group-focus-visible:translate-y-0 group-focus-visible:opacity-100">
+                    {label}
                   </span>
-                </Link>
-              </section>
+                </button>
+              </div>
             );
           })}
         </div>
       </main>
 
-      {/* Position counter in the bottom corner, e.g. "3 / 9". */}
+      {/* A small hint at the bottom until the visitor first moves the wall. */}
       <p
-        aria-live="polite"
-        className="fixed right-4 bottom-4 z-10 font-mono text-xs opacity-80"
+        aria-hidden="true"
+        className={`glass pointer-events-none fixed bottom-6 left-1/2 z-10 -translate-x-1/2 rounded-full px-4 py-2 font-mono text-[0.75rem] uppercase transition-opacity duration-500 ${
+          explored ? "opacity-0" : "opacity-100"
+        }`}
       >
-        {active + 1} / {HOME_ITEMS.length}
+        Drag to explore
       </p>
+
+      {/* The opened photo. */}
+      {opened && (
+        <PhotoViewer
+          index={opened.index}
+          from={opened.from}
+          reduceMotion={reduceMotion}
+          onClose={() => setOpened(null)}
+        />
+      )}
     </>
+  );
+}
+
+// PhotoViewer: one photo filling the screen, grown out of the tile that was tapped.
+// Shows the piece's name and price with a button to its product page; the arrows (or
+// keyboard) step through the other photos, and Escape, the X or a tap outside closes it.
+function PhotoViewer({
+  index: startIndex,
+  from,
+  reduceMotion,
+  onClose,
+}: {
+  index: number;
+  from: DOMRect | null;
+  reduceMotion: boolean;
+  onClose: () => void;
+}) {
+  const setBackground = useUi((s) => s.setBackground);
+  const [index, setIndex] = useState(startIndex);
+  const [closing, setClosing] = useState(false);
+  const imgRef = useRef<HTMLImageElement | null>(null);
+  const photo = PHOTOS[index];
+  const product = photo.product;
+  const colorway = product.colorways[0];
+
+  // The page takes the colour of the piece in the photo.
+  useEffect(() => {
+    setBackground(shade(colorway.background, -0.35));
+  }, [colorway.background, setBackground]);
+
+  // The transform that makes the big photo sit exactly over the tile it came from.
+  // ("FLIP": draw the photo at its final place, then start it shrunk over the tile.)
+  function overTile() {
+    const img = imgRef.current;
+    if (!img || !from) return "";
+    const to = img.getBoundingClientRect();
+    const dx = from.left + from.width / 2 - (to.left + to.width / 2);
+    const dy = from.top + from.height / 2 - (to.top + to.height / 2);
+    return `translate(${dx}px, ${dy}px) scale(${from.width / to.width})`;
+  }
+
+  // Opening: start the photo over its tile, then on the next frame let it glide to
+  // full size. Runs before the first paint, so the photo never flashes at full size.
+  useLayoutEffect(() => {
+    const img = imgRef.current;
+    if (!img || reduceMotion) return;
+    img.style.transition = "none";
+    img.style.transform = overTile();
+    img.getBoundingClientRect(); // makes the browser apply the starting position now
+    requestAnimationFrame(() => {
+      img.style.transition = "transform 520ms cubic-bezier(0.22, 1, 0.36, 1)";
+      img.style.transform = "";
+    });
+    // Runs once on purpose: only the first photo grows out of its tile.
+  }, []);
+
+  // Closing: the photo shrinks back into its tile (if it's still the photo that was
+  // tapped), the dark layer fades, and then the viewer is removed.
+  const close = useCallback(() => {
+    setClosing(true);
+    const img = imgRef.current;
+    if (img && !reduceMotion && index === startIndex) {
+      img.style.transition = "transform 380ms cubic-bezier(0.4, 0, 0.2, 1)";
+      img.style.transform = overTile();
+    }
+    window.setTimeout(onClose, reduceMotion ? 0 : 380);
+    // overTile only reads refs and the starting tile.
+  }, [index, startIndex, onClose, reduceMotion]);
+
+  // Step to the next or previous photo, looping round at the ends.
+  const step = useCallback((by: number) => {
+    setIndex((i) => (i + by + PHOTOS.length) % PHOTOS.length);
+  }, []);
+
+  // Keyboard: Escape closes, left and right arrows move between photos.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") close();
+      if (e.key === "ArrowRight") step(1);
+      if (e.key === "ArrowLeft") step(-1);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [close, step]);
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={photo.alt}
+      onClick={close}
+      className={`gallery-viewer fixed inset-0 z-40 flex flex-col items-center justify-center gap-4 bg-black/85 px-4 pt-20 pb-6 sm:pt-6 ${
+        closing ? "is-closing" : ""
+      }`}
+    >
+      {/* The photo. Clicks on it don't close the viewer. Keyed by photo so stepping to
+          another one swaps it with a quick fade instead of the grow animation. */}
+      <img
+        key={photo.id}
+        ref={imgRef}
+        src={photoUrl(photo.id, "lg")}
+        srcSet={photoSrcSet(photo.id)}
+        sizes="(max-width: 639px) 92vw, 70vh"
+        alt={photo.alt}
+        onClick={(e) => e.stopPropagation()}
+        // The width is fixed from the screen size (the height follows from the 4:5
+        // shape), so the photo has its final size before it has even downloaded, which
+        // the grow animation needs. Until the sharp version arrives, the smaller copy
+        // the tile already downloaded shows underneath, so it never appears empty.
+        style={{ backgroundImage: `url(${photoUrl(photo.id, "md")})` }}
+        className={`aspect-[4/5] h-auto w-[min(92vw,calc((100dvh-13rem)*0.8))] rounded-[14px] bg-cover bg-center object-cover sm:w-[min(70vw,calc((100dvh-9rem)*0.8))] ${
+          index === startIndex ? "" : "gallery-fade-in"
+        }`}
+      />
+
+      {/* The piece in the photo: name and price, and a button to its product page. */}
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="gallery-info flex w-full max-w-[min(92vw,560px)] items-center justify-between gap-4 text-white"
+      >
+        <div className="min-w-0 font-mono text-[0.8125rem] uppercase">
+          <p className="truncate">{product.name}</p>
+          <p className="opacity-70">{formatPrice(product.price)}</p>
+        </div>
+        <Link
+          to={`/product/${product.slug}?color=${colorway.id}`}
+          className="btn-white shrink-0 px-6"
+        >
+          View piece
+        </Link>
+      </div>
+
+      {/* Close, previous and next buttons. */}
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          close();
+        }}
+        aria-label="Close photo"
+        className="glass absolute top-4 right-4 z-10 grid size-10 place-items-center rounded-full text-white sm:top-6 sm:right-6"
+      >
+        <CloseIcon />
+      </button>
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          step(-1);
+        }}
+        aria-label="Previous photo"
+        className="glass absolute top-1/2 left-3 grid size-10 -translate-y-1/2 place-items-center rounded-full text-xl text-white sm:left-6"
+      >
+        ‹
+      </button>
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          step(1);
+        }}
+        aria-label="Next photo"
+        className="glass absolute top-1/2 right-3 grid size-10 -translate-y-1/2 place-items-center rounded-full text-xl text-white sm:right-6"
+      >
+        ›
+      </button>
+    </div>
   );
 }

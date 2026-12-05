@@ -9,7 +9,7 @@
          TEMPLATE wording: replace with Nsoro's own description. -->
     <meta
       name="description"
-      content="Nsoro clothing. Shop the denim suit, suede desert boots and the latest lookbook."
+      content="Nsoro clothing. Shop the quilted overshirt set, the two-tone shirt, the denim suit and the latest lookbook."
     />
 
     <!-- Tab icons: the "N" from the Nsoro logo.
@@ -19,11 +19,11 @@
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 
-    <!-- Paint the page dark denim straight away, before the main stylesheet arrives,
+    <!-- Paint the page near-black straight away, before the main stylesheet arrives,
          so visitors never see a white flash while the site loads. -->
     <style>
       html {
-        background: #152837;
+        background: #1a1a1c;
       }
     </style>
 
@@ -35,7 +35,11 @@
         const preload = document.createElement("link");
         preload.rel = "preload";
         preload.as = "image";
-        preload.href = "/lookbook/ED241652.webp";
+        // Same choice of sizes as the welcome photo itself (WelcomePage.tsx).
+        preload.href = "/photos/ED248529-xl.webp";
+        preload.imageSrcset =
+          "/photos/ED248529.webp 1280w, /photos/ED248529-xl.webp 1800w";
+        preload.imageSizes = "100vw";
         preload.fetchPriority = "high";
         document.head.appendChild(preload);
       }

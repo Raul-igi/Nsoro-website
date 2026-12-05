@@ -4,6 +4,7 @@
 import { useEffect } from "react";
 import { Link } from "react-router";
 import { formatPrice } from "../config/store";
+import { photoUrl } from "../data/products";
 import { resolveLine, subtotal, useCart } from "../store/cart";
 import { useUi } from "../store/ui";
 import { CloseIcon } from "./icons";
@@ -77,11 +78,12 @@ export function CartPanel() {
                     key={`${line.slug}-${line.colorwayId}-${line.size}`}
                     className="flex gap-4 border-b border-ink/15 py-4 last:border-b-0"
                   >
-                    {/* Product picture. */}
+                    {/* Product picture: the small copy of its first photo, cropped to
+                        the photos' 4:5 shape with soft corners. */}
                     <img
-                      src={colorway.images[0]}
+                      src={photoUrl(colorway.images[0], "sm")}
                       alt=""
-                      className="size-24 shrink-0 object-contain"
+                      className="aspect-[4/5] w-20 shrink-0 self-start rounded-md object-cover"
                     />
 
                     {/* Name, price, colour, size and quantity. */}

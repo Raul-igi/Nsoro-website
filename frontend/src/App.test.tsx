@@ -3,7 +3,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import App from "./App";
-import { HOME_ITEMS } from "./data/products";
+import { PHOTOS } from "./data/products";
 import { countItems, subtotal, useCart } from "./store/cart";
 import { useUi } from "./store/ui";
 
@@ -49,43 +49,39 @@ describe("welcome page", () => {
   });
 });
 
-describe("shop page", () => {
-  // There should be one floating link per homepage picture.
-  it("shows every homepage picture as a product link", async () => {
+describe("shop gallery", () => {
+  // Every campaign photo appears on the wall exactly once for screen readers and the
+  // Tab key (the repeats that fill the endless wall are hidden from them).
+  it("shows every campaign photo once", async () => {
     await renderAt("/shop");
-    const links = screen
-      .getAllByRole("link")
-      .filter((l) => l.getAttribute("href")?.startsWith("/product/"));
-    expect(links).toHaveLength(HOME_ITEMS.length);
+    // Each tile is named "<photo description>. <piece> / <price>".
+    const tiles = PHOTOS.flatMap((p) =>
+      screen.getAllByRole("button", { name: new RegExp(`^${p.alt}\\.`) }),
+    );
+    expect(tiles).toHaveLength(PHOTOS.length);
   });
 
-  // Pointing at an item turns the page that item's colour.
-  it("changes the background colour on hover", async () => {
+  // Tapping a photo opens it large, with a link to the piece it shows.
+  it("opens a photo with a link to its product", async () => {
     await renderAt("/shop");
-    const item = HOME_ITEMS[1];
-    const link = screen
-      .getAllByRole("link")
-      .filter((l) => l.getAttribute("href")?.startsWith("/product/"))[1];
-    await userEvent.hover(link);
-    expect(useUi.getState().background).toBe(item.background);
+    const photo = PHOTOS[0];
+    await userEvent.click(
+      screen.getByRole("button", { name: new RegExp(`^${photo.alt}`) }),
+    );
+    const viewer = screen.getByRole("dialog", { name: photo.alt });
+    expect(
+      within(viewer).getByRole("link", { name: "View piece" }),
+    ).toHaveAttribute("href", `/product/${photo.product.slug}?color=black`);
   });
 });
 
-describe("shop page on a touch screen", () => {
+describe("product page on a touch screen", () => {
   // Act like a phone for these tests, then go back to a mouse computer afterwards.
   beforeEach(() => {
     globalThis.__touchScreen = true;
   });
   afterEach(() => {
     globalThis.__touchScreen = false;
-  });
-
-  // Phones get one product per screen, a position counter, and the first
-  // product's colour straight away (there's no mouse to hover with).
-  it("shows products one at a time and colours the page by the first one", async () => {
-    await renderAt("/shop");
-    expect(screen.getByText(`1 / ${HOME_ITEMS.length}`)).toBeInTheDocument();
-    expect(useUi.getState().background).toBe(HOME_ITEMS[0].background);
   });
 
   // On phones the product page shows the angles side by side with one dot each.
@@ -100,16 +96,14 @@ describe("shop page on a touch screen", () => {
 describe("product page", () => {
   // Adding to cart puts the chosen size in the cart and opens the cart panel.
   it("adds the chosen size to the cart", async () => {
-    await renderAt("/product/suede-desert-boots");
-    // EU 39 is sold out, so it can't be chosen and EU 40 is picked to start.
-    expect(
-      screen.getByRole("button", { name: "EU 39, sold out" }),
-    ).toBeDisabled();
-    await userEvent.click(screen.getByRole("button", { name: "EU 42" }));
+    await renderAt("/product/two-tone-shirt");
+    // XS is sold out, so it can't be chosen and S is picked to start.
+    expect(screen.getByRole("button", { name: "XS, sold out" })).toBeDisabled();
+    await userEvent.click(screen.getByRole("button", { name: "L" }));
     await userEvent.click(screen.getByRole("button", { name: /add to cart/i }));
 
     const cart = screen.getByRole("dialog", { name: "Cart" });
-    expect(within(cart).getByText("Size: EU 42")).toBeInTheDocument();
+    expect(within(cart).getByText("Size: L")).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Cart, 1 item" }),
     ).toBeInTheDocument();
@@ -125,11 +119,11 @@ describe("product page", () => {
 });
 
 describe("lookbook", () => {
-  // All 15 campaign photos appear on the lookbook page.
+  // Every campaign photo appears on the lookbook page.
   it("shows every campaign photo", async () => {
     await renderAt("/lookbook");
     expect(screen.getAllByRole("button", { name: /^Open photo/ })).toHaveLength(
-      15,
+      PHOTOS.length,
     );
   });
 });
@@ -140,11 +134,11 @@ describe("cart maths", () => {
     const { add } = useCart.getState();
     add({ slug: "denim-suit", colorwayId: "denim", size: "M" });
     add({ slug: "denim-suit", colorwayId: "denim", size: "M" });
-    add({ slug: "suede-desert-boots", colorwayId: "mustard", size: "EU 42" });
+    add({ slug: "two-tone-shirt", colorwayId: "brown", size: "L" });
     const { lines } = useCart.getState();
     expect(lines).toHaveLength(2);
     expect(countItems(lines)).toBe(3);
-    expect(subtotal(lines)).toBe(240 * 2 + 130);
+    expect(subtotal(lines)).toBe(240 * 2 + 150);
   });
 });
 

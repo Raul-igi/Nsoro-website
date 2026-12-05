@@ -1,5 +1,5 @@
 // ProductPage: one product, with the page turned to the chosen colour.
-// The pictures (cut-outs, then any full campaign photos) show the different angles:
+// The studio campaign photos show the piece from different angles:
 // - Computers with a mouse: the pictures are stacked so you scroll down through them;
 //   thumbnails sit bottom-left, and the details card and add-to-cart bar bottom-right.
 // - Phones and tablets (touch screens): the pictures sit side by side and you swipe
@@ -9,7 +9,12 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { SizeChart } from "../components/SizeChart";
 import { formatPrice } from "../config/store";
-import { findProduct, type Size } from "../data/products";
+import {
+  findProduct,
+  photoSrcSet,
+  photoUrl,
+  type Size,
+} from "../data/products";
 import { SCROLL_SHOP_QUERY, useMediaQuery } from "../lib/useMediaQuery";
 import { useCart } from "../store/cart";
 import { useUi } from "../store/ui";
@@ -138,25 +143,28 @@ function ProductView({ product, colorwayId, onPickColour }: ViewProps) {
           may use the page width minus that amount on both sides (at most 520px, and
           never smaller than 220px). */}
           <div className="flex flex-col items-center pt-20 lg:pt-0">
-            {colorway.images.map((src, index) => (
+            {colorway.images.map((id, index) => (
               <div
-                key={src}
+                key={id}
                 ref={(el) => {
                   imageRefs.current[index] = el;
                 }}
                 data-index={index}
                 className="flex min-h-[60dvh] w-full items-center justify-center px-6 lg:min-h-dvh"
               >
+                {/* The photo, with soft corners and a shadow like a print. Its height
+                    is set (and the width follows from the 4:5 shape), so the page
+                    doesn't jump while photos download. */}
                 <img
-                  src={src}
+                  src={photoUrl(id)}
+                  srcSet={photoSrcSet(id)}
+                  sizes="(min-width: 1024px) 52vh, 46vh"
                   alt={`${product.name} in ${colorway.name}, picture ${index + 1} of ${colorway.images.length}`}
-                  // Cut-outs float freely; full campaign photos (from /lookbook/) keep
-                  // their natural shape and get soft corners and a shadow like a print.
-                  className={`max-h-[58dvh] max-w-[520px] object-contain lg:max-h-[64dvh] lg:max-w-[max(220px,min(520px,calc(100vw-856px)))] ${
-                    src.includes("/lookbook/")
-                      ? "w-auto rounded-lg shadow-2xl"
-                      : "w-full"
-                  }`}
+                  // The first photo is the one people see first; the rest can wait.
+                  loading={index === 0 ? "eager" : "lazy"}
+                  fetchPriority={index === 0 ? "high" : "auto"}
+                  decoding="async"
+                  className="aspect-[4/5] h-[58dvh] w-auto max-w-full rounded-[14px] object-cover shadow-2xl lg:h-[64dvh] lg:max-w-[max(220px,min(520px,calc(100vw-856px)))]"
                 />
               </div>
             ))}
@@ -164,20 +172,25 @@ function ProductView({ product, colorwayId, onPickColour }: ViewProps) {
 
           {/* Thumbnails: fixed bottom-left on wide screens. */}
           <div className="glass fixed bottom-6 left-6 z-10 hidden gap-1 rounded-xl p-1.5 lg:flex">
-            {colorway.images.map((src, index) => (
+            {colorway.images.map((id, index) => (
               <button
-                key={src}
+                key={id}
                 type="button"
                 onClick={() => showImage(index)}
                 aria-label={`Show picture ${index + 1}`}
                 aria-current={activeImage === index}
-                className={`size-16 rounded-lg border p-1 transition-colors ${
+                className={`aspect-[4/5] w-13 rounded-lg border p-0.5 transition-colors ${
                   activeImage === index
                     ? "border-current bg-white/20"
                     : "border-transparent"
                 }`}
               >
-                <img src={src} alt="" className="size-full object-contain" />
+                {/* The small copy of the photo, cropped to fill the thumbnail. */}
+                <img
+                  src={photoUrl(id, "sm")}
+                  alt=""
+                  className="size-full rounded-md object-cover"
+                />
               </button>
             ))}
           </div>
@@ -329,22 +342,25 @@ function SwipeGallery({
         onScroll={onScroll}
         className="flex snap-x snap-mandatory overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
-        {images.map((src, index) => (
+        {images.map((id, index) => (
           // One full-width slide per picture, centred.
           <div
-            key={src}
-            className="flex h-[58svh] w-full shrink-0 snap-center items-center justify-center px-8"
+            key={id}
+            className="flex h-[62svh] w-full shrink-0 snap-center items-center justify-center px-6"
           >
+            {/* The photo with soft corners, like on the computer layout. Its height
+                is fixed (the width follows from the 4:5 shape), so nothing jumps while
+                it downloads. The first photo gets top priority. */}
             <img
-              src={src}
+              src={photoUrl(id)}
+              srcSet={photoSrcSet(id)}
+              sizes="88vw"
               alt={altFor(index)}
               loading="eager"
+              fetchPriority={index === 0 ? "high" : "low"}
+              decoding="async"
               draggable={false}
-              // Cut-outs float freely; full campaign photos keep their shape with soft
-              // corners, like on the computer layout.
-              className={`max-h-full max-w-full object-contain ${
-                src.includes("/lookbook/") ? "rounded-lg" : ""
-              }`}
+              className="aspect-[4/5] h-full w-auto max-w-full rounded-[14px] object-cover"
             />
           </div>
         ))}
@@ -352,9 +368,9 @@ function SwipeGallery({
 
       {/* The dots: one per picture, the current one filled in. */}
       <div className="flex justify-center gap-2 py-5">
-        {images.map((src, index) => (
+        {images.map((id, index) => (
           <button
-            key={src}
+            key={id}
             type="button"
             onClick={() => showPicture(index)}
             aria-label={`Show picture ${index + 1} of ${images.length}`}

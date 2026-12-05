@@ -136,6 +136,29 @@ body {
   --btn-black-active: rgb(0 0 0);
 }
 
+/* btn-white: the white button, for dark surfaces (e.g. "View piece" in the opened
+   gallery photo). Same shape and lettering as btn-black, in reverse: solid white with
+   ink letters, softening to 80% white on hover. */
+@utility btn-white {
+  display: flex;
+  height: 3rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  background-color: rgb(255 255 255);
+  color: var(--color-ink);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  transition: background-color 0.3s ease;
+
+  &:hover,
+  &:focus-visible {
+    background-color: rgb(255 255 255 / 0.8);
+  }
+}
+
 /* Frosted-glass surfaces: the logo pill, menu pill, cards and panels.
    Tinted by the page colour, with a bright rim and soft inner shading. */
 .glass {
@@ -169,18 +192,133 @@ body {
   mask: url("./assets/brand/logo-black.png") center / contain no-repeat;
 }
 
-/* Product pictures float with a soft shadow and lift a little when pointed at. */
-.float-item img {
-  transition: transform 0.35s cubic-bezier(0.2, 0.7, 0.2, 1);
+/* THE SHOP GALLERY (the endless photo wall at /shop).
+   Only transform and opacity are animated here, which phones draw cheaply. */
+
+/* The whole wall shrinks back very slightly while it's being dragged, like picking
+   up a sheet of prints, and settles back when let go. */
+.gallery-tiles {
+  transition: transform 0.4s cubic-bezier(0.22, 1, 0.36, 1);
 }
-.float-item:hover img,
-.float-item:focus-visible img {
-  transform: scale(1.08);
+.gallery-wall.is-dragging .gallery-tiles {
+  transform: scale(0.97);
+}
+/* A closed hand while dragging, an open hand otherwise (computers). */
+.gallery-wall {
+  cursor: grab;
+}
+.gallery-wall.is-dragging,
+.gallery-wall.is-dragging .gallery-tile {
+  cursor: grabbing;
 }
 
-/* People who ask their device for less motion get no zooming. */
+/* Each tile fades and grows in when the page opens (delays are set per tile). */
+.gallery-tile {
+  cursor: inherit;
+  animation: gallery-in 0.8s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes gallery-in {
+  from {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+}
+
+/* With a mouse: pointing at a tile dims the others, so the chosen one stands out.
+   (Not while dragging, when the pointer sweeps over many tiles.) */
+.gallery-tile img {
+  transition: opacity 0.35s ease;
+}
+@media (hover: hover) {
+  .gallery-wall:not(.is-dragging)
+    .gallery-tiles:has(.gallery-tile:hover)
+    .gallery-tile:not(:hover)
+    img {
+    opacity: 0.5;
+  }
+}
+
+/* Film grain over every photo on the wall, like an analog print. The photo being
+   pointed at (or pressed, on phones) clears up: its grain fades away, so it looks
+   crisp next to the grainy ones. The grain is a small tiled noise picture drawn once,
+   blended onto the photo; fading it only changes opacity, which is cheap to animate. */
+.gallery-tile::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.1' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 0 0 0 0 1'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
+  background-size: 180px 180px;
+  mix-blend-mode: overlay;
+  opacity: 0.55;
+  transition: opacity 0.35s ease;
+}
+.gallery-tile:active::after,
+.gallery-tile:focus-visible::after {
+  opacity: 0;
+}
+@media (hover: hover) {
+  .gallery-wall:not(.is-dragging) .gallery-tile:hover::after {
+    opacity: 0;
+  }
+}
+
+/* The opened photo: the dark layer fades in, the details rise in just after the photo,
+   and everything fades back out on close. */
+.gallery-viewer {
+  animation: viewer-in 0.35s ease both;
+}
+.gallery-viewer.is-closing {
+  animation: viewer-out 0.38s ease both;
+}
+@keyframes viewer-in {
+  from {
+    background-color: transparent;
+  }
+}
+@keyframes viewer-out {
+  to {
+    background-color: transparent;
+  }
+}
+.gallery-viewer > button,
+.gallery-info {
+  animation: rise-in 0.5s 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.gallery-viewer.is-closing > button,
+.gallery-viewer.is-closing .gallery-info {
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+/* Stepping to another photo inside the viewer: a quick fade. */
+.gallery-fade-in {
+  animation: fade-in 0.35s ease both;
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* People who ask their device for less motion get no zooming or growing. */
 @media (prefers-reduced-motion: reduce) {
-  .float-item img {
+  .gallery-tile,
+  .gallery-viewer,
+  .gallery-viewer > button,
+  .gallery-info,
+  .gallery-fade-in {
+    animation: none;
+  }
+  .gallery-tiles {
     transition: none;
+  }
+  .gallery-wall.is-dragging .gallery-tiles {
+    transform: none;
   }
 }
