@@ -9,13 +9,15 @@ export default defineConfig({
   // Plugins: React support (JSX, fast refresh) and Tailwind CSS styling.
   plugins: [react(), tailwindcss()],
 
-  // Dev server: any request starting with /api is forwarded to the Django
-  // backend on port 8000, so the frontend can call it without CORS issues.
+  // Dev server: requests starting with /api (the backend's data) or /media (uploaded
+  // product photos) are forwarded to the Django backend on port 8000, so the frontend
+  // can use them as if they were on the same site (which also lets login cookies work).
   server: {
     // Allow the ngrok public URL to access the Vite development server.
     allowedHosts: ["antler-plausible-resume.ngrok-free.dev"],
     proxy: {
       "/api": "http://localhost:8000",
+      "/media": "http://localhost:8000",
     },
   },
 

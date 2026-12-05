@@ -44,6 +44,8 @@ const AccountPage = lazy(() =>
 const NotFoundPage = lazy(() =>
   loadInfo().then((m) => ({ default: m.NotFoundPage })),
 );
+// The owner's admin portal: its own download, fetched only when /admin is opened.
+const AdminApp = lazy(() => import("./admin/AdminApp"));
 
 // After the first page is ready and the browser has nothing else to do, quietly fetch
 // the pages visitors usually open next (shop and product), so they open instantly.
@@ -96,6 +98,16 @@ function App() {
         <Route path="account" element={<AccountPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
+
+      {/* The admin portal at /admin (and every page under it), outside the shop frame. */}
+      <Route
+        path="admin/*"
+        element={
+          <Suspense fallback={null}>
+            <AdminApp />
+          </Suspense>
+        }
+      />
 
       {/* Checkout stands on its own (its own light page, no shop frame). */}
       <Route

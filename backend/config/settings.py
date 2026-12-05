@@ -38,6 +38,9 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "rest_framework",
     "corsheaders",
+    # Our own apps: the owner login and the product catalogue.
+    "accounts",
+    "catalog",
 ]
 
 # Middleware: code that runs on every request, in order.
@@ -93,9 +96,9 @@ AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
 ]
 
-# Language and time zone: store all times in UTC, show them in Kigali time.
+# Language and time zone: store all times in UTC, show them in Nairobi time.
 LANGUAGE_CODE = "en-us"
-TIME_ZONE = "Africa/Kigali"
+TIME_ZONE = "Africa/Nairobi"
 USE_I18N = True
 USE_TZ = True
 
@@ -112,9 +115,25 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 # (the React dev server in development, the real domain in production).
 CORS_ALLOWED_ORIGINS = env("CORS_ALLOWED_ORIGINS")
 
-# Django REST Framework defaults: return JSON and split long lists into pages of 20.
+# Django REST Framework defaults: return JSON, recognise logged-in visitors by their
+# login session (the cookie set by /api/admin/login/), and split long lists into
+# pages of 20.
 REST_FRAMEWORK = {
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
+    "DEFAULT_AUTHENTICATION_CLASSES": ["rest_framework.authentication.SessionAuthentication"],
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
     "PAGE_SIZE": 20,
 }
+
+# Login cookies for the admin portal:
+# - the session lasts 2 weeks, and can't be read by page scripts (HttpOnly);
+# - SameSite=Lax stops other websites from sending requests with it;
+# - on the live site (DEBUG off) cookies are only ever sent over HTTPS.
+SESSION_COOKIE_AGE = 60 * 60 * 24 * 14
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = "Lax"
+CSRF_COOKIE_SAMESITE = "Lax"
+SESSION_COOKIE_SECURE = not DEBUG
+CSRF_COOKIE_SECURE = not DEBUG
+# The React site sends requests from these addresses; trust them for CSRF checks.
+CSRF_TRUSTED_ORIGINS = CORS_ALLOWED_ORIGINS

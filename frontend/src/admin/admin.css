@@ -1,0 +1,146 @@
+/* ADMIN PORTAL STYLES
+   The portal's shared building blocks. It's loaded only with the portal, so shop
+   visitors never download it. Nsoro's fonts and colours, kept calm: a light paper
+   background, ink text, thin borders, no glass or grain.
+   Every element of the same kind uses the same class (one button style, one input
+   style...), so they always look alike across the portal.
+   They sit in Tailwind's "components" layer, so a utility class written on an element
+   (e.g. a width like w-28) can still adjust one instance. */
+
+@layer components {
+  /* The whole portal: paper background, ink text, normal-size text (the shop shrinks
+     text to 90%; the portal is read all day, so it uses the full size). */
+  .admin {
+    min-height: 100dvh;
+    background: var(--color-paper);
+    color: var(--color-ink);
+    font-size: 1.0625rem;
+  }
+
+  /* Cards: white panels that group a section of a page. */
+  .admin-card {
+    background: #fff;
+    border: 1px solid var(--color-mist);
+    border-radius: 14px;
+    padding: 1.25rem;
+  }
+
+  /* Small spaced-out capitals above inputs and in table headers. */
+  .admin-label {
+    display: block;
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--color-slate);
+  }
+  /* In table headings the label must stay a table cell, or the columns collapse. */
+  th.admin-label {
+    display: table-cell;
+    font-weight: 400;
+  }
+
+  /* Text boxes, number boxes, dropdowns and text areas. */
+  .admin-input {
+    width: 100%;
+    border: 1px solid #cfd6de;
+    border-radius: 10px;
+    background: #fff;
+    padding: 0.55rem 0.75rem;
+    font: inherit;
+    font-size: 0.9375rem;
+    color: inherit;
+    transition:
+      border-color 0.15s ease,
+      box-shadow 0.15s ease;
+  }
+  .admin-input:focus {
+    outline: none;
+    border-color: var(--color-ink);
+    box-shadow: 0 0 0 3px rgb(29 32 36 / 0.12);
+  }
+  /* A field with a problem gets a red border. */
+  .admin-input[aria-invalid="true"] {
+    border-color: #c0392b;
+  }
+
+  /* Buttons. The main action is solid ink; the others are outlined; dangerous ones
+     (delete) are red. All share the same size and shape. */
+  .admin-btn,
+  .admin-btn-quiet,
+  .admin-btn-danger {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    height: 2.5rem;
+    padding: 0 1rem;
+    border-radius: 9999px;
+    font-size: 0.875rem;
+    font-weight: 500;
+    white-space: nowrap;
+    transition:
+      background-color 0.15s ease,
+      border-color 0.15s ease,
+      opacity 0.15s ease;
+  }
+  .admin-btn {
+    background: var(--color-ink);
+    color: #fff;
+  }
+  .admin-btn:hover {
+    background: #000;
+  }
+  .admin-btn-quiet {
+    border: 1px solid #cfd6de;
+    background: #fff;
+  }
+  .admin-btn-quiet:hover {
+    border-color: var(--color-ink);
+  }
+  .admin-btn-danger {
+    border: 1px solid #e6b8b2;
+    background: #fff;
+    color: #b03a2e;
+  }
+  .admin-btn-danger:hover {
+    background: #fdf1ef;
+  }
+  .admin-btn:disabled,
+  .admin-btn-quiet:disabled,
+  .admin-btn-danger:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  /* Status badges: Draft (grey), Published (green), Archived (amber). */
+  .admin-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    border-radius: 9999px;
+    padding: 0.15rem 0.6rem;
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    text-transform: uppercase;
+  }
+  .admin-status::before {
+    content: "";
+    width: 0.45rem;
+    height: 0.45rem;
+    border-radius: 9999px;
+    background: currentColor;
+  }
+  .admin-status--draft {
+    background: #eef1f4;
+    color: var(--color-slate);
+  }
+  .admin-status--published {
+    background: #e6f4ea;
+    color: #1e7a3c;
+  }
+  .admin-status--archived {
+    background: #fbf1e0;
+    color: #9a6400;
+  }
+}

@@ -43,3 +43,10 @@ DJANGO_SETTINGS_MODULE = "config.settings"
 [tool.ruff]
 line-length = 100
 target-version = "py313"
+
+# Ruff rule exceptions:
+# - RUF012 wants list settings on classes marked as ClassVar. Django and Django REST
+#   Framework are written to read plain lists there (fields, ordering, permissions),
+#   so the warning doesn't apply to this project.
+[tool.ruff.lint]
+ignore = ["RUF012"]
