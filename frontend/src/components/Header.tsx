@@ -12,7 +12,7 @@ import { countItems, useCart } from "../store/cart";
 import { useCurrency } from "../store/currency";
 import { useUi } from "../store/ui";
 import {
-  BagIcon,
+  CartIcon,
   ChevronDownIcon,
   CloseIcon,
   MenuIcon,
@@ -74,7 +74,7 @@ export function Header() {
             aria-label={`Cart, ${count} ${count === 1 ? "item" : "items"}`}
             className={`${iconButton} relative`}
           >
-            <BagIcon />
+            <CartIcon />
             {count > 0 && (
               <span className="absolute top-0.5 right-0.5 grid size-4.5 place-items-center rounded-full bg-white font-mono text-[0.625rem] font-medium text-ink">
                 {count}

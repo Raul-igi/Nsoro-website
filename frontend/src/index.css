@@ -360,3 +360,31 @@ body {
     transform: none;
   }
 }
+
+/* Size chart swipe hint (phones only, when the table is wider than the screen).
+   The table's right edge fades out so it reads as "there is more this way". A
+   mask is used instead of a painted gradient so it blends with the frosted card. */
+.swipe-fade {
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent);
+}
+/* The swipe icon nudges left and right a few times to draw the eye, then rests. */
+.swipe-hint-icon {
+  display: inline-flex;
+  animation: swipe-nudge 1.4s ease-in-out 3;
+}
+@keyframes swipe-nudge {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  50% {
+    transform: translateX(-5px);
+  }
+}
+/* No nudging for people who ask their device for less motion. */
+@media (prefers-reduced-motion: reduce) {
+  .swipe-hint-icon {
+    animation: none;
+  }
+}

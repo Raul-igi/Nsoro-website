@@ -8,7 +8,7 @@
 // Everyone is charged in Kenyan shillings; prices are shown in the visitor's currency.
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "react-router";
-import { BagIcon, ChevronDownIcon } from "../components/icons";
+import { CartIcon, ChevronDownIcon } from "../components/icons";
 import { useCatalog } from "../data/products";
 import { resolveLine, subtotal, useCart } from "../store/cart";
 import { formatIn, useCurrency, usePrice } from "../store/currency";
@@ -50,7 +50,7 @@ export function CheckoutHeader() {
           <span className="logo-mark logo-mark--black block h-6 w-32" />
         </Link>
         <Link to="/shop" aria-label="Back to the shop" className="text-slate">
-          <BagIcon />
+          <CartIcon />
         </Link>
       </div>
     </header>

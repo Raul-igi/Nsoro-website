@@ -41,12 +41,14 @@ export function CloseIcon() {
   );
 }
 
-// A shopping bag: used on the checkout page header.
-export function BagIcon() {
+// A shopping cart (trolley): opens the cart in the site header and sits in the
+// checkout page header. The two small circles are the wheels.
+export function CartIcon() {
   return (
-    <svg {...base} strokeWidth={1.8}>
-      <path d="M5 8h14l-1 13H6z" />
-      <path d="M9 8V6a3 3 0 0 1 6 0v2" />
+    <svg {...base} strokeWidth={1.8} strokeLinejoin="round">
+      <path d="M3 4h2.5l2.2 11h10.6l2-8H6.3" />
+      <circle cx="9" cy="19" r="1.4" />
+      <circle cx="17" cy="19" r="1.4" />
     </svg>
   );
 }
@@ -65,6 +67,16 @@ export function ChevronDownIcon() {
   return (
     <svg {...base} width={16} height={16} strokeWidth={2}>
       <path d="M6 9l6 6 6-6" />
+    </svg>
+  );
+}
+
+// A left-and-right arrow: hints that something (like the size chart table) can be
+// swiped sideways to see more.
+export function SwipeIcon() {
+  return (
+    <svg {...base} width={16} height={16} strokeWidth={2}>
+      <path d="M4 12h16M8 8l-4 4 4 4M16 8l4 4-4 4" />
     </svg>
   );
 }
