@@ -1,12 +1,14 @@
 // Header: sits across the top of every shop page (layout from the "update 1" inspo).
 // Left: the hamburger button that slides the menu in from the left.
-// Centre: the Nsoro logo, which goes back to the welcome page.
+// Centre: the Nsoro logo, which goes back to the welcome page. On the welcome page it
+// floats gently, like the photos in the shop.
 // Right: the "Track my order" icon and the bag with the number of items in the cart.
 // When the announcement bar is showing, the header sits just below it.
-import { useEffect } from "react";
-import { Link } from "react-router";
+import { useEffect, useRef } from "react";
+import { Link, useLocation } from "react-router";
 import { MENU_LINKS } from "../config/store";
 import { useCatalog } from "../data/products";
+import { startFloating, type Floating } from "../lib/floating";
 import { useShopContent } from "../store/content";
 import { countItems, useCart } from "../store/cart";
 import { useCurrency } from "../store/currency";
@@ -24,10 +26,34 @@ import {
 const iconButton =
   "grid size-10 place-items-center rounded-full drop-shadow-[0_1px_4px_rgb(0_0_0/0.3)] hover:opacity-75";
 
+// How far the logo is lifted when it floats, in pixels. Less than the shop photos'
+// (up to 12), because the logo is small and sits close to the top of the screen.
+const LOGO_RISE = 6;
+
 export function Header() {
   const products = useCatalog((s) => s.products);
   const count = useCart((s) => countItems(s.lines, products));
   const { menuOpen, setMenuOpen, cartOpen, setCartOpen } = useUi();
+  const onWelcomePage = useLocation().pathname === "/";
+
+  // The logo, and its floating movement (null while it stands still).
+  const logo = useRef<HTMLAnchorElement>(null);
+  const floating = useRef<Floating | null>(null);
+
+  // Floating: only on the welcome page. On leaving it, the logo glides back to its place
+  // and stays still. Not for people who asked their device for less motion.
+  useEffect(() => {
+    if (!onWelcomePage || !logo.current) return;
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    floating.current = startFloating(
+      [{ element: logo.current, delay: 0, rise: LOGO_RISE, side: -1 }],
+      null,
+    );
+    return () => {
+      floating.current?.settle();
+      floating.current = null;
+    };
+  }, [onWelcomePage]);
 
   return (
     <>
@@ -48,9 +74,19 @@ export function Header() {
         </div>
 
         {/* Centre: the logo, linking to the welcome page. The shadow sits on the link
-            because the logo shape itself is cut out with a mask, which would hide it. */}
+            because the logo shape itself is cut out with a mask, which would hide it.
+            While it floats, it settles under a mouse so it's easy to click. */}
         <Link
+          ref={logo}
           to="/"
+          onPointerEnter={(e) => {
+            if (e.pointerType === "mouse")
+              floating.current?.hold(e.currentTarget);
+          }}
+          onPointerLeave={(e) => {
+            if (e.pointerType === "mouse")
+              floating.current?.release(e.currentTarget);
+          }}
           onClick={() => setMenuOpen(false)}
           aria-label="Nsoro home"
           className="pointer-events-auto drop-shadow-[0_1px_6px_rgb(0_0_0/0.25)]"

@@ -1,5 +1,6 @@
 // Floating: makes elements drift as if they rest on water, with a slow swell passing
-// underneath. Used by the shop's photo wall while the visitor isn't touching anything.
+// underneath. Used by the shop's photo wall while the visitor isn't touching anything,
+// and by the logo on the welcome page.
 //
 // Built to be light: the browser's own animation system moves the finished pictures on
 // the graphics chip (only "translate" and "rotate"), so no code runs on each frame and

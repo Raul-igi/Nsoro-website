@@ -1,10 +1,11 @@
 // ProductPage: one product, with the page turned to the chosen colour.
 // The studio campaign photos show the piece from different angles:
 // - Computers with a mouse: the pictures are stacked so you scroll down through them;
-//   thumbnails sit bottom-left, and the details card and add-to-cart bar bottom-right.
+//   thumbnails sit bottom-left, thumbnails sit bottom-left, and the details card bottom-right.
 // - Phones and tablets (touch screens): the pictures sit side by side and you swipe
 //   left and right through them, with dots showing which one you're on. The details
-//   card follows below, and add-to-cart stays pinned to the bottom of the screen.
+//   card follows below.
+// The add-to-cart button is the last thing inside the details card.
 import { useEffect, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { SizeChart } from "../components/SizeChart";
@@ -164,7 +165,7 @@ function ProductView({ product, colorwayId, onPickColour }: ViewProps) {
   }
 
   return (
-    <main className="relative pb-24 lg:pb-0">
+    <main className="relative">
       {touchLayout ? (
         // Phones and tablets: swipe left and right through the pictures.
         <SwipeGallery
@@ -238,7 +239,7 @@ function ProductView({ product, colorwayId, onPickColour }: ViewProps) {
         </>
       )}
 
-      {/* Details card and add-to-cart: fixed bottom-right on wide screens,
+      {/* Details card, with add-to-cart inside it: fixed bottom-right on wide screens,
           and in the normal page flow (after the pictures) on phones. */}
       <aside className="z-10 px-4 pb-6 lg:fixed lg:right-6 lg:bottom-6 lg:w-[380px] lg:px-0 lg:pb-0">
         <div className="glass rounded-2xl p-5">
@@ -322,19 +323,19 @@ function ProductView({ product, colorwayId, onPickColour }: ViewProps) {
               </button>
             )}
           </div>
-        </div>
 
-        {/* Add to cart bar, with the price on the right. On phones it stays pinned to the
-            bottom of the screen so it's always in reach while scrolling the pictures. */}
-        <button
-          type="button"
-          onClick={handleAdd}
-          disabled={soldOut}
-          className="fixed inset-x-4 bottom-4 z-20 flex lg:static lg:mt-3 lg:w-full items-center justify-between rounded-2xl bg-white px-5 py-5 text-lg font-semibold text-ink uppercase shadow-lg [font-stretch:110%] hover:bg-white/90 disabled:opacity-60"
-        >
-          <span>{soldOut ? "Sold out" : "Add to cart"}</span>
-          <span>{formatPrice(product.price)}</span>
-        </button>
+          {/* Add to cart, with the price on the right: the last row of the card, as wide
+              as the text above it. */}
+          <button
+            type="button"
+            onClick={handleAdd}
+            disabled={soldOut}
+            className="mt-5 flex w-full items-center justify-between gap-3 rounded-xl bg-white px-5 py-4 text-base font-semibold text-ink uppercase [font-stretch:110%] hover:bg-white/90 disabled:opacity-60"
+          >
+            <span>{soldOut ? "Sold out" : "Add to cart"}</span>
+            <span>{formatPrice(product.price)}</span>
+          </button>
+        </div>
       </aside>
 
       {/* The size chart pop-up. */}
