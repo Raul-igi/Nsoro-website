@@ -55,7 +55,8 @@ class OrderList(generics.ListAPIView):
     pagination_class = OrderPages
 
     def get_queryset(self):
-        orders = Order.objects.annotate(item_count=Count("items")).order_by("-created_at")
+        # Newest first; the id settles ties, so none is skipped or repeated between pages.
+        orders = Order.objects.annotate(item_count=Count("items")).order_by("-created_at", "-id")
         wanted = self.request.query_params.get("status", "")
         if wanted in Order.Status.values:
             orders = orders.filter(status=wanted)

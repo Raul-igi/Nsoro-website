@@ -101,7 +101,14 @@ function ProductView({ product, colorwayId, onPickColour }: ViewProps) {
   // Start on the first size that isn't sold out.
   const firstAvailable =
     product.sizes.find((s) => !colorway.soldOutSizes.includes(s)) ?? null;
-  const [size, setSize] = useState<Size | null>(firstAvailable);
+  const [pickedSize, setSize] = useState<Size | null>(firstAvailable);
+  // The picked size, unless it sold out (or was removed) while the page was open.
+  const size =
+    pickedSize !== null &&
+    product.sizes.includes(pickedSize) &&
+    !colorway.soldOutSizes.includes(pickedSize)
+      ? pickedSize
+      : firstAvailable;
   const [chartOpen, setChartOpen] = useState(false);
   const [activeImage, setActiveImage] = useState(0);
   const imageRefs = useRef<(HTMLDivElement | null)[]>([]);
@@ -139,7 +146,8 @@ function ProductView({ product, colorwayId, onPickColour }: ViewProps) {
     );
     imageRefs.current.forEach((el) => el && observer.observe(el));
     return () => observer.disconnect();
-  }, []);
+    // Again if the owner changes the photos while the page is open.
+  }, [colorway.images]);
 
   // Scroll smoothly to a picture when its thumbnail is clicked.
   function showImage(index: number) {

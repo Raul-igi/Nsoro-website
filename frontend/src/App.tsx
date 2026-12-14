@@ -8,12 +8,15 @@
 // has finished loading and the browser is idle, the shop and product pages are
 // fetched quietly in the background, so tapping "Discover" still feels instant.
 import { lazy, Suspense, useEffect } from "react";
-import { Navigate, Outlet, Route, Routes } from "react-router";
+import { Navigate, Outlet, Route, Routes, useLocation } from "react-router";
 import { AnnouncementBar } from "./components/AnnouncementBar";
 import { CartPanel } from "./components/CartPanel";
 import { ColorField } from "./components/ColorField";
 import { Header } from "./components/Header";
+import { useCatalog } from "./data/products";
+import { useLiveRefresh } from "./lib/live";
 import { WelcomePage } from "./pages/WelcomePage";
+import { useContent } from "./store/content";
 
 // Where each on-demand page's code lives. Kept as functions so the same file can be
 // fetched early (see below) and then reused by React.
@@ -71,11 +74,26 @@ function usePrefetchNextPages() {
   }, []);
 }
 
+// Keeps the products and the owner's texts up to date while the shop is open: after a
+// change in the admin portal, on coming back to the tab, once a minute, and when moving
+// to another page (unless the products were checked in the last few seconds).
+function useFreshShop() {
+  const { pathname } = useLocation();
+  useLiveRefresh(() => {
+    useCatalog.getState().refresh();
+    useContent.getState().refresh();
+  });
+  useEffect(() => {
+    useCatalog.getState().refresh(5000);
+  }, [pathname]);
+}
+
 // The frame around every shop page: background, the owner's announcement bar (when
 // it's switched on), header, cart, then the page itself.
 // While an on-demand page is still downloading (a split second), the coloured
 // background and header stay on screen instead of a blank page.
 function ShopLayout() {
+  useFreshShop();
   return (
     <>
       <ColorField />

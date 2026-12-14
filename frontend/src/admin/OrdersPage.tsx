@@ -2,10 +2,9 @@
 // (with how many orders are in it) and a search box. Clicking an order opens it.
 // "All" leaves out orders still awaiting payment (unfinished checkouts); they have
 // their own tab at the end.
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import {
-  api,
   countryName,
   formatDate,
   formatKes,
@@ -15,6 +14,8 @@ import {
   type OrderStatus,
   type OrderSummary,
 } from "./api";
+import { ShowMore } from "./ShowMore";
+import { usePagedList } from "./usePagedList";
 
 // The filter tabs above the table, in the order work flows.
 const FILTERS: { value: OrderStatus | ""; label: string }[] = [
@@ -31,36 +32,24 @@ const FILTERS: { value: OrderStatus | ""; label: string }[] = [
 export function OrdersPage() {
   // The tab to start on can come from the address, e.g. /admin/orders?status=paid
   // (the dashboard's to-do links use this).
-  const [params] = useSearchParams();
+  const [address] = useSearchParams();
   const [filter, setFilter] = useState<OrderStatus | "">(() => {
-    const wanted = params.get("status") ?? "";
+    const wanted = address.get("status") ?? "";
     return FILTERS.some((f) => f.value === wanted)
       ? (wanted as OrderStatus | "")
       : "";
   });
   const [search, setSearch] = useState("");
-  const [page, setPage] = useState<OrderPage | null>(null);
-  const [error, setError] = useState("");
 
-  // Load the list whenever the filter or search changes. Typing waits a moment
-  // (250 ms) before asking, so the backend isn't asked on every key press.
-  useEffect(() => {
-    const params = new URLSearchParams();
-    if (filter) params.set("status", filter);
-    if (search.trim()) params.set("q", search.trim());
-    let current = true;
-    const timer = setTimeout(() => {
-      api<OrderPage>(`/orders/?${params}`)
-        .then((p) => current && setPage(p))
-        .catch((err) => current && setError(err.message));
-    }, 250);
-    return () => {
-      current = false;
-      clearTimeout(timer);
-    };
-  }, [filter, search]);
-
-  const orders = page?.results ?? null;
+  // The orders matching the filter and search, 50 at a time.
+  const params = new URLSearchParams();
+  if (filter) params.set("status", filter);
+  if (search.trim()) params.set("q", search.trim());
+  const list = usePagedList<OrderSummary, OrderPage>(
+    "/orders/",
+    params.toString(),
+  );
+  const { items: orders, error } = list;
 
   return (
     <div className="mx-auto max-w-5xl">
@@ -76,7 +65,7 @@ export function OrdersPage() {
           className="flex flex-wrap gap-1"
         >
           {FILTERS.map((f) => {
-            const count = f.value ? page?.counts[f.value] : undefined;
+            const count = f.value ? list.first?.counts[f.value] : undefined;
             return (
               <button
                 key={f.value}
@@ -138,6 +127,9 @@ export function OrdersPage() {
           ))}
         </ul>
       </div>
+
+      {/* More than 50: load the next 50 below. */}
+      <ShowMore list={list} />
     </div>
   );
 }

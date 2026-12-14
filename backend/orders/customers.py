@@ -30,8 +30,8 @@ PLACED = ~Q(orders__status=Order.Status.PENDING)
 # orders first.
 SORTS = {
     "recent": ["-last_order", "-id"],
-    "spent": ["-spent", "-last_order"],
-    "orders": ["-order_count", "-last_order"],
+    "spent": ["-spent", "-last_order", "-id"],
+    "orders": ["-order_count", "-last_order", "-id"],
 }
 
 

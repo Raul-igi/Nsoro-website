@@ -1,6 +1,7 @@
 // The admin portal's connection to the backend (Django), plus the shapes of the data
 // it sends back. Every request carries the owner's login cookie, and every change
 // (anything but a plain read) also carries the CSRF security token Django asks for.
+import { announceChange } from "../lib/live";
 
 // A product as it appears in the products list.
 export interface ProductSummary {
@@ -294,6 +295,8 @@ export async function api<T = unknown>(
     body,
     credentials: "same-origin",
   });
+  // Something was changed: tell any open shop tabs, so they show it straight away.
+  if (response.ok && method !== "GET") announceChange();
   if (response.status === 204) return undefined as T;
   const data = await response.json().catch(() => null);
   if (!response.ok) throw readError(response.status, data);

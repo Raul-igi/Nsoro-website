@@ -1,6 +1,7 @@
 // The shop's catalogue: every published product, read from the backend (managed in
-// the admin portal at /admin). It's fetched once, as soon as the site starts, and kept
-// in a small shared store so every page can use it.
+// the admin portal at /admin). It's fetched as soon as the site starts, kept in a small
+// shared store so every page can use it, and refreshed while the site is open (see
+// lib/live.ts), so archived products and new prices show without reloading the page.
 import { create } from "zustand";
 
 // A size label, e.g. "M" for clothes or "EU 42" for shoes.
@@ -83,6 +84,31 @@ interface CatalogState {
   products: Product[];
   photos: Photo[];
   load: () => Promise<void>;
+  // Check for changes quietly, keeping the current products on screen meanwhile.
+  // Skipped if the catalogue was checked less than `maxAge` milliseconds ago.
+  refresh: (maxAge?: number) => Promise<void>;
+}
+
+// The last reply as text (to tell whether anything changed), when the backend was last
+// asked, and a count of requests (so a slow, older reply never replaces a newer one).
+let lastReply = "";
+let lastAsked = 0;
+let requests = 0;
+
+// Ask the backend for the catalogue. Returns what to change in the store: nothing if a
+// newer request has been made since, or if the products are exactly the same (so pages
+// aren't redrawn for no reason).
+async function fetchCatalog(): Promise<Partial<CatalogState>> {
+  const request = ++requests;
+  lastAsked = Date.now();
+  const response = await fetch("/api/shop/catalog/");
+  if (!response.ok) throw new Error(`catalogue: ${response.status}`);
+  const reply = await response.text();
+  if (request !== requests) return {};
+  if (reply === lastReply) return { status: "ready" };
+  const { products }: { products: Product[] } = JSON.parse(reply);
+  lastReply = reply;
+  return { status: "ready", products, photos: photosOf(products) };
 }
 
 export const useCatalog = create<CatalogState>()((set, get) => ({
@@ -93,16 +119,19 @@ export const useCatalog = create<CatalogState>()((set, get) => ({
   load: async () => {
     if (get().status !== "loading") set({ status: "loading" });
     try {
-      const response = await fetch("/api/shop/catalog/");
-      if (!response.ok) throw new Error(`catalogue: ${response.status}`);
-      const data: { products: Product[] } = await response.json();
-      set({
-        status: "ready",
-        products: data.products,
-        photos: photosOf(data.products),
-      });
+      set(await fetchCatalog());
     } catch {
       set({ status: "error" });
+    }
+  },
+  // If the check fails (e.g. no signal for a moment), the current products stay.
+  refresh: async (maxAge = 0) => {
+    if (get().status === "loading" || Date.now() - lastAsked < maxAge) return;
+    try {
+      const change = await fetchCatalog();
+      if (change.products || get().status !== "ready") set(change);
+    } catch {
+      // Keep showing what we have; the next check tries again.
     }
   },
 }));

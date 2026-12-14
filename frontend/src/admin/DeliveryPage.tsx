@@ -7,6 +7,7 @@
 // for Kenya plus "Worldwide shipping" for every other country covers the world.
 import { useEffect, useState } from "react";
 import { api, ApiError, countryName, type ShippingOption } from "./api";
+import { DeleteButton } from "./DeleteButton";
 
 export function DeliveryPage() {
   const [options, setOptions] = useState<ShippingOption[] | null>(null);
@@ -150,15 +151,11 @@ function OptionCard({
     }
   }
 
-  // Remove the option for good (past orders keep their own copy of it).
+  // Remove the option for good (past orders keep their own copy of it). Its button asks
+  // first, and shows the reason if it can't be deleted.
   async function remove() {
-    if (!window.confirm(`Delete “${option.name}”?`)) return;
-    try {
-      await api(`/shipping/${option.id}/`, { method: "DELETE" });
-      onDeleted();
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Couldn't delete.");
-    }
+    await api(`/shipping/${option.id}/`, { method: "DELETE" });
+    onDeleted();
   }
 
   return (
@@ -251,9 +248,13 @@ function OptionCard({
             <span className="text-sm text-slate">Saved</span>
           )}
           {error && <span className="text-sm text-[#b03a2e]">{error}</span>}
-          <button type="button" onClick={remove} className="admin-btn-danger">
+          <DeleteButton
+            title={`Delete “${option.name}”?`}
+            text="Customers can't choose it any more. Past orders keep it."
+            onDelete={remove}
+          >
             Delete
-          </button>
+          </DeleteButton>
           <button
             type="button"
             onClick={save}

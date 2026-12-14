@@ -2,16 +2,17 @@
 // orders they placed and how much they spent. A search box, an "agreed to emails"
 // filter, a sort choice, and a button to download the list as a spreadsheet file.
 // Clicking a customer opens their page (orders and a private note).
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Link } from "react-router";
 import {
-  api,
   countryName,
   formatDay,
   formatKes,
   type CustomerPage,
   type CustomerSummary,
 } from "./api";
+import { ShowMore } from "./ShowMore";
+import { usePagedList } from "./usePagedList";
 
 // The filter tabs: everyone, or only those who agreed to marketing emails.
 const FILTERS = [
@@ -30,10 +31,6 @@ export function CustomersPage() {
   const [subscribed, setSubscribed] = useState(false);
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState("recent");
-  const [page, setPage] = useState(1);
-  const [data, setData] = useState<CustomerPage | null>(null);
-  const [customers, setCustomers] = useState<CustomerSummary[] | null>(null);
-  const [error, setError] = useState("");
 
   // The search, filter and sort as address settings, shared by the list and the
   // download link (so the file holds exactly what's on screen).
@@ -43,33 +40,12 @@ export function CustomersPage() {
   if (sort !== "recent") params.set("sort", sort);
   const query = params.toString();
 
-  // Load the list whenever the search, filter or sort changes (starting again from
-  // page 1), or when "Show more" asks for the next page. Typing waits a moment (250 ms)
-  // before asking, so the backend isn't asked on every key press.
-  useEffect(() => {
-    let current = true;
-    const timer = setTimeout(() => {
-      api<CustomerPage>(`/customers/?${query}${query ? "&" : ""}page=${page}`)
-        .then((p) => {
-          if (!current) return;
-          setData(p);
-          setCustomers((before) =>
-            page === 1 ? p.results : [...(before ?? []), ...p.results],
-          );
-        })
-        .catch((err) => current && setError(err.message));
-    }, 250);
-    return () => {
-      current = false;
-      clearTimeout(timer);
-    };
-  }, [query, page]);
-
-  // Changing the search, filter or sort starts the list again from the top.
-  function narrow(change: () => void) {
-    change();
-    setPage(1);
-  }
+  // The customers matching them, 50 at a time, and the totals for the summary line.
+  const list = usePagedList<CustomerSummary, CustomerPage>(
+    "/customers/",
+    query,
+  );
+  const { first: data, items: customers, error } = list;
 
   return (
     <div className="mx-auto max-w-5xl">
@@ -108,7 +84,7 @@ export function CustomersPage() {
               type="button"
               role="tab"
               aria-selected={subscribed === f.value}
-              onClick={() => narrow(() => setSubscribed(f.value))}
+              onClick={() => setSubscribed(f.value)}
               className={`rounded-full px-3.5 py-1.5 text-sm ${
                 subscribed === f.value ? "bg-ink text-white" : "hover:bg-mist"
               }`}
@@ -121,7 +97,7 @@ export function CustomersPage() {
           <input
             type="search"
             value={search}
-            onChange={(e) => narrow(() => setSearch(e.target.value))}
+            onChange={(e) => setSearch(e.target.value)}
             placeholder="Search by name, email, phone or order number"
             aria-label="Search customers"
             className="admin-input sm:max-w-md"
@@ -130,7 +106,7 @@ export function CustomersPage() {
             <span className="shrink-0 text-slate">Sort by</span>
             <select
               value={sort}
-              onChange={(e) => narrow(() => setSort(e.target.value))}
+              onChange={(e) => setSort(e.target.value)}
               className="admin-input w-auto"
             >
               {SORTS.map((s) => (
@@ -173,18 +149,8 @@ export function CustomersPage() {
         </ul>
       </div>
 
-      {/* More than 50 customers: load the next 50 below. */}
-      {data?.next && (
-        <div className="mt-4 flex justify-center">
-          <button
-            type="button"
-            onClick={() => setPage((p) => p + 1)}
-            className="admin-btn-quiet"
-          >
-            Show more
-          </button>
-        </div>
-      )}
+      {/* More than 50: load the next 50 below. */}
+      <ShowMore list={list} />
     </div>
   );
 }

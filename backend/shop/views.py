@@ -16,6 +16,7 @@ from rest_framework.views import APIView
 
 from catalog.models import Colorway, Product
 
+from .freshness import always_fresh
 from .locations import COUNTRY_CURRENCY, TIMEZONE_COUNTRY
 from .rates import current_rates
 
@@ -61,7 +62,8 @@ def public_product(product):
 
 
 # The whole published catalogue in one reply (the shop is small, so one request is
-# faster than many). Browsers may reuse the reply for a minute.
+# faster than many). Always fresh: an archived product disappears right away.
+@always_fresh
 class CatalogView(APIView):
     permission_classes = [AllowAny]
     authentication_classes = []
@@ -70,9 +72,7 @@ class CatalogView(APIView):
         products = Product.objects.filter(status=Product.Status.PUBLISHED).prefetch_related(
             Prefetch("colorways", queryset=Colorway.objects.prefetch_related("images", "stock"))
         )
-        response = Response({"products": [public_product(p) for p in products]})
-        patch_cache_control(response, public=True, max_age=60)
-        return response
+        return Response({"products": [public_product(p) for p in products]})
 
 
 # Work out the visitor's country:

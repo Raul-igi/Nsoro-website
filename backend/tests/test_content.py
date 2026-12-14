@@ -41,7 +41,7 @@ def photo(size=(2400, 1600)):
 
 
 # Before the owner changes anything, the shop gets the starting text, the built-in
-# photo (None) and no announcement bar; browsers may reuse the reply for a minute.
+# photo (None) and no announcement bar; browsers must check for changes every time.
 @pytest.mark.django_db
 def test_public_content_defaults():
     response = APIClient().get("/api/shop/content/")
@@ -50,7 +50,7 @@ def test_public_content_defaults():
     assert data["welcome"]["photo"] is None
     assert data["contact"]["instagram"] == "nsorohq"
     assert data["announcement"] is None
-    assert "max-age=60" in response["Cache-Control"]
+    assert "no-cache" in response["Cache-Control"]
 
 
 # The owner saves texts; links and numbers are tidied, wrong ones refused.

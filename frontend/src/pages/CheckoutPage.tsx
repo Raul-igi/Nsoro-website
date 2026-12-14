@@ -10,6 +10,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "react-router";
 import { CartIcon, ChevronDownIcon } from "../components/icons";
 import { useCatalog } from "../data/products";
+import { useLiveTick } from "../lib/live";
 import { resolveLine, subtotal, useCart } from "../store/cart";
 import { formatIn, useCurrency, usePrice } from "../store/currency";
 
@@ -76,17 +77,24 @@ export function CheckoutPage() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
-  // Fetch the delivery options once, when the page opens.
+  // Fetch the delivery options when the page opens, and again whenever the owner may
+  // have changed something (see lib/live.ts), together with the products and prices.
+  const tick = useLiveTick();
   useEffect(() => {
     let current = true;
+    useCatalog.getState().refresh(5000);
     fetch("/api/shop/shipping/")
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error())))
-      .then((data: ShippingData) => current && setShipping(data))
+      .then((data: ShippingData) => {
+        if (!current) return;
+        setShipping(data);
+        setShippingError(false);
+      })
       .catch(() => current && setShippingError(true));
     return () => {
       current = false;
     };
-  }, []);
+  }, [tick]);
 
   // The countries in the dropdown, sorted by name.
   const countries = (shipping?.countries ?? [])
@@ -152,6 +160,8 @@ export function CheckoutPage() {
             ? data.detail
             : "Please check your details and try again.",
         );
+        // Something may have just sold out or changed price: show the latest.
+        useCatalog.getState().refresh();
         setBusy(false);
         return;
       }
@@ -170,6 +180,8 @@ export function CheckoutPage() {
       {lines.length === 0 ? (
         <main className="mx-auto max-w-xl px-4 py-24 text-center">
           <h1 className="text-2xl font-semibold">Your cart is empty</h1>
+          {/* Why, if the last piece went off sale while checking out. */}
+          {error && <p className="mt-2">{error}</p>}
           <p className="mt-2 text-slate">
             Add something from the shop to check out.
           </p>

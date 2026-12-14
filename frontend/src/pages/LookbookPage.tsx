@@ -12,8 +12,11 @@ export function LookbookPage() {
   const setBackground = useUi((s) => s.setBackground);
   // Every photo of every published product (from the catalogue).
   const photos = useCatalog((s) => s.photos);
-  // Which photo is open large (its position in the list), or null when none is.
-  const [open, setOpen] = useState<number | null>(null);
+  // Which photo is open large, or null when none is. It's remembered by its id and then
+  // looked up, so if its product is archived meanwhile, the large view simply closes.
+  const [openId, setOpenId] = useState<string | null>(null);
+  const position = photos.findIndex((p) => p.id === openId);
+  const open = position === -1 ? null : position;
 
   // The lookbook sits on the same near-black as the gallery wall.
   useEffect(() => {
@@ -24,14 +27,15 @@ export function LookbookPage() {
   useEffect(() => {
     if (open === null) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(null);
-      if (e.key === "ArrowRight") setOpen((i) => (i! + 1) % photos.length);
+      if (e.key === "Escape") setOpenId(null);
+      if (e.key === "ArrowRight")
+        setOpenId(photos[(open + 1) % photos.length].id);
       if (e.key === "ArrowLeft")
-        setOpen((i) => (i! - 1 + photos.length) % photos.length);
+        setOpenId(photos[(open - 1 + photos.length) % photos.length].id);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, photos.length]);
+  }, [open, photos]);
 
   return (
     <main className="px-4 pt-[calc(7rem+var(--announce-h))] pb-20 sm:px-8 sm:pt-[calc(8rem+var(--announce-h))]">
@@ -56,7 +60,7 @@ export function LookbookPage() {
           <li key={p.id}>
             <button
               type="button"
-              onClick={() => setOpen(index)}
+              onClick={() => setOpenId(p.id)}
               className="group relative block w-full overflow-hidden rounded-[14px]"
               aria-label={`Open photo: ${p.alt}`}
             >
@@ -89,7 +93,7 @@ export function LookbookPage() {
           aria-modal="true"
           aria-label={photos[open].alt}
           className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
-          onClick={() => setOpen(null)}
+          onClick={() => setOpenId(null)}
         >
           <img
             src={photos[open].image.large}
@@ -101,7 +105,7 @@ export function LookbookPage() {
           {/* Close, previous and next buttons. */}
           <button
             type="button"
-            onClick={() => setOpen(null)}
+            onClick={() => setOpenId(null)}
             aria-label="Close photo"
             className="glass absolute top-4 right-4 grid size-10 place-items-center rounded-full text-white"
           >
@@ -111,7 +115,7 @@ export function LookbookPage() {
             type="button"
             onClick={(e) => {
               e.stopPropagation();
-              setOpen((open - 1 + photos.length) % photos.length);
+              setOpenId(photos[(open - 1 + photos.length) % photos.length].id);
             }}
             aria-label="Previous photo"
             className="glass absolute left-4 grid size-10 place-items-center rounded-full text-xl text-white"
@@ -122,7 +126,7 @@ export function LookbookPage() {
             type="button"
             onClick={(e) => {
               e.stopPropagation();
-              setOpen((open + 1) % photos.length);
+              setOpenId(photos[(open + 1) % photos.length].id);
             }}
             aria-label="Next photo"
             className="glass absolute right-4 grid size-10 place-items-center rounded-full text-xl text-white"

@@ -28,6 +28,7 @@ import {
   type Product,
   type ProductStatus,
 } from "./api";
+import { DeleteButton } from "./DeleteButton";
 import { StatusBadge } from "./ProductsPage";
 
 // Ready-made size lists, to fill in sizes with one click.
@@ -189,13 +190,9 @@ export function ProductEditPage() {
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
 
-  // Delete the whole product (after asking), then go back to the list.
+  // Delete the whole product, then go back to the list (its button asks first).
   async function deleteProduct() {
     if (!draft) return;
-    const sure = window.confirm(
-      `Delete "${draft.name}" and all its photos? This can't be undone.`,
-    );
-    if (!sure) return;
     await api(`/products/${draft.id}/`, { method: "DELETE" });
     navigate("/admin/products");
   }
@@ -346,13 +343,14 @@ export function ProductEditPage() {
               Removes it and all its photos for good. To just hide it from the
               shop, archive it instead.
             </p>
-            <button
-              type="button"
-              onClick={deleteProduct}
+            <DeleteButton
+              title={`Delete “${draft.name}”?`}
+              text="All its colours, photos and stock go too. This can't be undone."
+              onDelete={deleteProduct}
               className="admin-btn-danger mt-3"
             >
               Delete product
-            </button>
+            </DeleteButton>
           </section>
         </aside>
       </div>
@@ -609,9 +607,8 @@ function ColourEditor({
     );
   }
 
-  // Delete a photo (after asking).
+  // Delete a photo (its button asks first).
   async function deletePhoto(photo: Photo) {
-    if (!window.confirm("Delete this photo?")) return;
     await api(`/photos/${photo.id}/`, { method: "DELETE" });
     onPhotosChanged(colorway.images.filter((p) => p.id !== photo.id));
   }
@@ -633,12 +630,8 @@ function ColourEditor({
     onPhotosChanged(stored);
   }
 
-  // Delete this colour with its photos and stock (after asking).
+  // Delete this colour with its photos and stock (its button asks first).
   async function deleteColour() {
-    const sure = window.confirm(
-      `Delete the colour "${colorway.name}" with its photos and stock? This can't be undone.`,
-    );
-    if (!sure) return;
     await api(`/colorways/${colorway.id}/`, { method: "DELETE" });
     onDeleted();
   }
@@ -718,14 +711,15 @@ function ColourEditor({
                     Main
                   </span>
                 )}
-                <button
-                  type="button"
-                  onClick={() => deletePhoto(photo)}
-                  aria-label={`Delete photo ${index + 1}`}
-                  className="absolute top-2 right-2 grid size-7 place-items-center rounded-full bg-white text-sm opacity-0 shadow group-hover:opacity-100 focus-visible:opacity-100"
+                <DeleteButton
+                  title="Delete this photo?"
+                  text="This can't be undone."
+                  onDelete={() => deletePhoto(photo)}
+                  label={`Delete photo ${index + 1}`}
+                  className="absolute top-2 right-2 grid size-7 place-items-center rounded-full bg-white text-sm opacity-0 shadow group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
                 >
                   ✕
-                </button>
+                </DeleteButton>
               </div>
               {/* Description for screen readers and search engines (saved on leaving
                   the box). Keyed by the stored text so it refreshes after saving. */}
@@ -777,13 +771,14 @@ function ColourEditor({
       </div>
 
       {canDelete && (
-        <button
-          type="button"
-          onClick={deleteColour}
+        <DeleteButton
+          title={`Delete the colour “${colorway.name}”?`}
+          text="Its photos and stock go too. This can't be undone."
+          onDelete={deleteColour}
           className="admin-btn-danger mt-5"
         >
           Delete this colour
-        </button>
+        </DeleteButton>
       )}
     </div>
   );

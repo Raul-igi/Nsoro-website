@@ -15,7 +15,6 @@ import logging
 
 from django.conf import settings
 from django.http import HttpResponse
-from django.utils.cache import patch_cache_control
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 from rest_framework import status
@@ -23,6 +22,8 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle
 from rest_framework.views import APIView
+
+from shop.freshness import always_fresh
 
 from . import paystack
 from .models import Order, ShippingOption
@@ -53,6 +54,8 @@ class TrackThrottle(AnonRateThrottle):
 
 # The delivery options and the countries they cover. If any option covers "every
 # other country", every country is listed; otherwise only the ones named.
+# Always fresh, so a changed price or a switched-off option shows right away.
+@always_fresh
 class ShippingView(APIView):
     permission_classes = [AllowAny]
     authentication_classes = []
@@ -63,7 +66,7 @@ class ShippingView(APIView):
             countries = COUNTRY_CODES
         else:
             countries = sorted({code for o in options for code in o.countries})
-        response = Response(
+        return Response(
             {
                 "countries": countries,
                 # For each country, the ids of the options it gets (so the shop can
@@ -82,8 +85,6 @@ class ShippingView(APIView):
                 ],
             }
         )
-        patch_cache_control(response, public=True, max_age=60)
-        return response
 
 
 # The checkout: check the form and the bag, save the order (awaiting payment), and ask

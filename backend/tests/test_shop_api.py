@@ -54,6 +54,24 @@ def test_catalog_lists_published_only(client):
     assert data["products"][0]["price"] == 100.0
 
 
+# Archiving a product takes it off the shop on the very next request, while an unchanged
+# catalogue is answered with a tiny "304 Not Modified" instead of being sent again.
+@pytest.mark.django_db
+def test_archived_product_disappears_at_once(client):
+    product = make_product("Shirt", "published", {"S": 2})
+    first = client.get("/api/shop/catalog/")
+    assert "no-cache" in first["Cache-Control"]
+    assert "max-age" not in first["Cache-Control"]
+    tag = first["ETag"]
+    assert client.get("/api/shop/catalog/", headers={"If-None-Match": tag}).status_code == 304
+
+    product.status = "archived"
+    product.save()
+    after = client.get("/api/shop/catalog/", headers={"If-None-Match": tag})
+    assert after.status_code == 200
+    assert after.json()["products"] == []
+
+
 # A Nairobi time zone means Kenya and Kenyan shillings.
 def test_currency_from_time_zone(client, rates):
     data = client.get("/api/shop/currency/?tz=Africa/Nairobi").json()

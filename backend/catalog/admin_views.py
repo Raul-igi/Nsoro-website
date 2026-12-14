@@ -61,7 +61,8 @@ class ProductListCreate(generics.ListCreateAPIView):
         wanted = self.request.query_params.get("status")
         if wanted in Product.Status.values:
             products = products.filter(status=wanted)
-        return products
+        # The id settles ties, so no product is skipped or repeated between pages.
+        return products.order_by("position", "-created_at", "-id")
 
 
 # GET one product with everything the editor needs; PUT/PATCH saves the editor's

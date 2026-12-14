@@ -13,7 +13,6 @@ Admin portal (owner login required):
 
 from pathlib import Path
 
-from django.utils.cache import patch_cache_control
 from PIL import Image, ImageOps
 from rest_framework.parsers import MultiPartParser
 from rest_framework.permissions import AllowAny, IsAdminUser
@@ -21,6 +20,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from catalog.images import check_upload, resized_webp
+from shop.freshness import always_fresh
 
 from .models import SiteContent
 from .serializers import SiteContentSerializer, public_content
@@ -30,17 +30,15 @@ from .serializers import SiteContentSerializer, public_content
 WELCOME_SIZES = [("welcome_photo_large", 1280, 78), ("welcome_photo_xl", 1800, 80)]
 
 
-# The shop's content in one small reply, fetched as the site starts. Browsers and the
-# hosting service may reuse it for a minute, so a change in the portal shows on the
-# shop within about a minute.
+# The shop's content in one small reply, fetched as the site starts. Always fresh, so a
+# change in the portal shows on the shop right away.
+@always_fresh
 class PublicContent(APIView):
     permission_classes = [AllowAny]
     authentication_classes = []
 
     def get(self, request):
-        response = Response(public_content(SiteContent.current()))
-        patch_cache_control(response, public=True, max_age=60)
-        return response
+        return Response(public_content(SiteContent.current()))
 
 
 # Read or change the texts (only the fields sent are changed).

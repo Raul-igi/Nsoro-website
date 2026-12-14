@@ -13,6 +13,8 @@ import {
   type ProductStatus,
   type ProductSummary,
 } from "./api";
+import { ShowMore } from "./ShowMore";
+import { usePagedList } from "./usePagedList";
 
 // The filter tabs above the table.
 const FILTERS: { value: ProductStatus | ""; label: string }[] = [
@@ -25,27 +27,17 @@ const FILTERS: { value: ProductStatus | ""; label: string }[] = [
 export function ProductsPage() {
   const [filter, setFilter] = useState<ProductStatus | "">("");
   const [search, setSearch] = useState("");
-  const [products, setProducts] = useState<ProductSummary[] | null>(null);
-  const [error, setError] = useState("");
   const [creating, setCreating] = useState(false);
 
-  // Load the list whenever the filter or search changes. Typing waits a moment
-  // (250 ms) before asking, so the backend isn't asked on every key press.
-  useEffect(() => {
-    const params = new URLSearchParams();
-    if (filter) params.set("status", filter);
-    if (search.trim()) params.set("q", search.trim());
-    let current = true;
-    const timer = setTimeout(() => {
-      api<Page<ProductSummary>>(`/products/?${params}`)
-        .then((page) => current && setProducts(page.results))
-        .catch((err) => current && setError(err.message));
-    }, 250);
-    return () => {
-      current = false;
-      clearTimeout(timer);
-    };
-  }, [filter, search]);
+  // The products matching the filter and search, 50 at a time.
+  const params = new URLSearchParams();
+  if (filter) params.set("status", filter);
+  if (search.trim()) params.set("q", search.trim());
+  const list = usePagedList<ProductSummary, Page<ProductSummary>>(
+    "/products/",
+    params.toString(),
+  );
+  const { items: products, error } = list;
 
   return (
     <div className="mx-auto max-w-5xl">
@@ -152,6 +144,9 @@ export function ProductsPage() {
           ))}
         </ul>
       </div>
+
+      {/* More than 50: load the next 50 below. */}
+      <ShowMore list={list} />
 
       {creating && <NewProductDialog onClose={() => setCreating(false)} />}
     </div>

@@ -9,6 +9,7 @@
 // methods. Which ones are hidden is remembered in this browser.
 import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router";
+import { useLiveTick } from "../lib/live";
 import { api, countryName, formatKes } from "./api";
 import { SalesChart, type SalesPoint } from "./SalesChart";
 
@@ -96,6 +97,9 @@ export function DashboardPage() {
   const [hidden, setHidden] = useState<SectionKey[]>(loadHidden);
   const [customizing, setCustomizing] = useState(false);
 
+  // Goes up when the page may be out of date, which loads it again (see lib/live.ts).
+  const tick = useLiveTick();
+
   // Load the figures whenever the period changes. While new figures load, the old
   // ones stay on screen, faded, so the page doesn't jump.
   useEffect(() => {
@@ -111,7 +115,7 @@ export function DashboardPage() {
     return () => {
       current = false;
     };
-  }, [period]);
+  }, [period, tick]);
 
   // Choose another period (the old figures fade until the new ones arrive).
   function choosePeriod(value: Period) {

@@ -5,6 +5,7 @@
 // shipping, cancelling and returning first open a small form.
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useParams } from "react-router";
+import { useLiveTick } from "../lib/live";
 import {
   api,
   ApiError,
@@ -45,7 +46,11 @@ export function OrderDetailPage() {
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState<OrderStatus | null>(null);
 
-  // Load the order when the page opens.
+  // Goes up when the order may be out of date, which loads it again (see lib/live.ts).
+  const tick = useLiveTick();
+
+  // Load the order when the page opens, and again when it may have changed (for
+  // example when the payment comes in).
   useEffect(() => {
     let current = true;
     api<Order>(`/orders/${id}/`)
@@ -54,7 +59,7 @@ export function OrderDetailPage() {
     return () => {
       current = false;
     };
-  }, [id]);
+  }, [id, tick]);
 
   // Move the order to a step, with optional tracking details and a note.
   async function moveTo(

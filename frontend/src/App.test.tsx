@@ -1,5 +1,12 @@
 // Tests for the shop's main journeys: browsing, choosing a product, the cart, checkout.
-import { render, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import App from "./App";
@@ -115,6 +122,66 @@ describe("shop gallery", () => {
         name: /Quilted overshirt set \/ KES 36,400$/,
       }).length,
     ).toBeGreaterThan(0);
+  });
+});
+
+describe("changes made in the admin portal", () => {
+  // Replace what the backend sends for the catalogue until the test ends.
+  const realFetch = globalThis.fetch;
+  function sendProducts(products: typeof TEST_PRODUCTS) {
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) =>
+      String(input).startsWith("/api/shop/catalog/")
+        ? new Response(JSON.stringify({ products }))
+        : realFetch(input, init)) as typeof fetch;
+  }
+  // Afterwards, put the normal products back for the other tests.
+  afterEach(async () => {
+    globalThis.fetch = realFetch;
+    await act(() => useCatalog.getState().refresh());
+  });
+  // What the browser does when the visitor comes back to the tab.
+  const comeBack = () => act(async () => void fireEvent.focus(window));
+
+  // An archived product leaves the open shop page, without reloading it, even while
+  // its photo is open large.
+  it("removes an archived product from the open shop page", async () => {
+    const { container } = await renderAt("/shop");
+    await userEvent.click(
+      screen.getByRole("button", { name: /Quilted overshirt set/ }),
+    );
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    sendProducts(TEST_PRODUCTS.slice(1));
+    await comeBack();
+    await waitFor(() =>
+      expect(container.querySelectorAll(".gallery-tile")).toHaveLength(2),
+    );
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  // Someone looking at the archived product's own page is told it's gone.
+  it("says so on the archived product's page", async () => {
+    await renderAt("/product/quilted-set");
+    sendProducts(TEST_PRODUCTS.slice(1));
+    await comeBack();
+    expect(
+      await screen.findByText("This product isn't available"),
+    ).toBeInTheDocument();
+  });
+
+  // The lookbook drops its photos too, including one that's open large.
+  it("removes an archived product from the lookbook", async () => {
+    await renderAt("/lookbook");
+    await userEvent.click(
+      screen.getByRole("button", { name: /Back view of the denim suit/ }),
+    );
+    sendProducts(TEST_PRODUCTS.slice(0, 2));
+    await comeBack();
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
+    expect(screen.getAllByRole("button", { name: /^Open photo/ })).toHaveLength(
+      3,
+    );
   });
 });
 

@@ -41,6 +41,8 @@ interface ContentState {
   status: "idle" | "loading" | "ready" | "error";
   content: ShopContent | null;
   load: () => Promise<void>;
+  // Check for changes quietly, keeping the current content on screen meanwhile.
+  refresh: () => Promise<void>;
 }
 
 // Ask the backend for the content (null if it couldn't be loaded).
@@ -50,7 +52,7 @@ function fetchContent(): Promise<ShopContent | null> {
     .catch(() => null);
 }
 
-export const useContent = create<ContentState>()((set) => ({
+export const useContent = create<ContentState>()((set, get) => ({
   status: "idle",
   content: null,
   // Load the content: the early request from index.html the first time, a fresh one
@@ -61,6 +63,14 @@ export const useContent = create<ContentState>()((set) => ({
     window.__nsoroContent = undefined;
     const content = await (early ?? fetchContent());
     set(content ? { status: "ready", content } : { status: "error" });
+  },
+  // Only changes the store when the content is really different.
+  refresh: async () => {
+    const { status } = get();
+    if (status === "idle" || status === "loading") return;
+    const content = await fetchContent();
+    if (content && JSON.stringify(content) !== JSON.stringify(get().content))
+      set({ status: "ready", content });
   },
 }));
 

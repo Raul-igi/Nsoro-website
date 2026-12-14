@@ -179,3 +179,17 @@ def test_list_search_and_filter(owner_client):
     assert [p["name"] for p in found] == ["Denim suit"]
     drafts = owner_client.get("/api/admin/products/?status=draft").json()["results"]
     assert [p["name"] for p in drafts] == ["Wool coat"]
+
+
+# With more than 50 products, the second page holds the rest: none missing, none twice
+# (even when many were created at the same moment).
+def test_every_product_is_on_exactly_one_page(owner_client):
+    Product.objects.bulk_create(
+        [Product(name=f"Piece {n}", slug=f"piece-{n}", price_usd=10) for n in range(60)]
+    )
+    Product.objects.update(created_at="2026-12-14T10:00:00Z")
+    first = owner_client.get("/api/admin/products/?page=1").json()
+    second = owner_client.get("/api/admin/products/?page=2").json()
+    assert (len(first["results"]), len(second["results"])) == (50, 10)
+    assert second["next"] is None
+    assert len({p["id"] for p in first["results"] + second["results"]}) == 60

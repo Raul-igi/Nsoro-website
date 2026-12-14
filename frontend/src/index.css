@@ -230,7 +230,7 @@ body {
   background-color: #000;
 }
 
-/* THE SHOP GALLERY (the endless photo wall at /shop).
+/* THE SHOP GALLERY (the photo wall at /shop).
    Only transform and opacity are animated here, which phones draw cheaply. */
 
 /* The whole wall shrinks back very slightly while it's being dragged, like picking
@@ -250,6 +250,13 @@ body {
   cursor: grabbing;
 }
 
+/* While the wall is moving, the graphics chip keeps each photo near the screen ready to slide and zoom.
+   At rest this is switched off, so zoomed photos are redrawn sharp at their new size. */
+.gallery-wall.is-moving .gallery-piece.is-near,
+.gallery-wall.is-moving .gallery-piece.is-near img {
+  will-change: transform;
+}
+
 /* Each tile fades and grows in when the page opens (delays are set per tile). */
 .gallery-tile {
   cursor: inherit;
@@ -259,6 +266,14 @@ body {
   from {
     opacity: 0;
     transform: scale(0.9);
+  }
+}
+
+/* With a mouse: the photo pointed at stands still while the others float, so it's kept
+   in front of them. */
+@media (hover: hover) {
+  .gallery-piece:hover {
+    z-index: 1;
   }
 }
 
@@ -276,11 +291,27 @@ body {
   }
 }
 
+/* Touch screens: the same while a finger is held on a photo (is-held is set by the page).
+   The held photo also comes in front and loses its grain. */
+.gallery-tiles:has(.is-held) .gallery-piece:not(.is-held) img {
+  opacity: 0.5;
+}
+.gallery-piece.is-held {
+  z-index: 1;
+}
+.gallery-piece.is-held .gallery-frame::after {
+  opacity: 0;
+}
+/* No iPhone pop-up menu when holding a finger on the wall. */
+.gallery-wall {
+  -webkit-touch-callout: none;
+}
+
 /* Film grain over every photo on the wall, like an analog print. The photo being
    pointed at (or pressed, on phones) clears up: its grain fades away, so it looks
    crisp next to the grainy ones. The grain is a small tiled noise picture drawn once,
    blended onto the photo; fading it only changes opacity, which is cheap to animate. */
-.gallery-tile::after {
+.gallery-frame::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -291,13 +322,69 @@ body {
   opacity: 0.55;
   transition: opacity 0.35s ease;
 }
-.gallery-tile:active::after,
-.gallery-tile:focus-visible::after {
+.gallery-tile:active .gallery-frame::after,
+.gallery-tile:focus-visible .gallery-frame::after {
   opacity: 0;
 }
 @media (hover: hover) {
-  .gallery-wall:not(.is-dragging) .gallery-tile:hover::after {
+  .gallery-wall:not(.is-dragging) .gallery-tile:hover .gallery-frame::after {
     opacity: 0;
+  }
+}
+
+/* The frame that cuts a photo, its grain and its name to one rounded shape.
+   - clip-path, because iPhones (Safari) ignore a parent's rounded "overflow: hidden" once
+     the photo inside is moved by the graphics chip, which left the corners square.
+   - One cut for everything, 1px in from the border: phones don't smooth the outer border
+     of something that tilts, so its pixels seemed to crawl while the photos floated. With
+     a clear 1px margin the visible edge is inside, where it's always smoothed. */
+.gallery-frame {
+  clip-path: inset(1px round 14px);
+}
+
+/* Name and price on each photo. On computers it's one line that fades in while the photo
+   is pointed at or focused. z-index keeps it above the grain, so the text stays crisp. */
+.gallery-label {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 1;
+  padding: 0.75rem;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  line-height: 1.35;
+  text-align: left;
+  text-transform: uppercase;
+  color: #fff;
+  text-shadow: 0 1px 8px rgb(0 0 0 / 0.6);
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(4px);
+  transition:
+    opacity 0.3s ease,
+    transform 0.3s ease;
+}
+.gallery-tile:hover .gallery-label,
+.gallery-tile:focus-visible .gallery-label {
+  opacity: 1;
+  transform: none;
+}
+/* Phones and tablets have no pointing, so it's always there: the name (two lines at
+   most), then the price, on a soft dark fade that keeps it readable on pale photos. */
+@media (hover: none), (max-width: 639px) {
+  .gallery-label {
+    padding-top: 2.75rem;
+    background: linear-gradient(to top, rgb(0 0 0 / 0.72), transparent);
+    opacity: 1;
+    transform: none;
+  }
+  .gallery-label-name {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+  .gallery-label-slash {
+    display: none;
   }
 }
 
@@ -365,7 +452,11 @@ body {
    The table's right edge fades out so it reads as "there is more this way". A
    mask is used instead of a painted gradient so it blends with the frosted card. */
 .swipe-fade {
-  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent);
+  -webkit-mask-image: linear-gradient(
+    to right,
+    #000 calc(100% - 48px),
+    transparent
+  );
   mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent);
 }
 /* The swipe icon nudges left and right a few times to draw the eye, then rests. */

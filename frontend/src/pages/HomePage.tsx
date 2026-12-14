@@ -1,21 +1,22 @@
 // HomePage (shown at /shop): the photo gallery wall.
-// Photos sit on a dark wall of rounded tiles. MAIN_PHOTOS_ONLY (below) picks between
-// two versions: just the main photo of each piece, shown once, or every photo on an
-// endless wall. On the endless wall, visitors drag (or flick, or scroll with a
-// trackpad) in any direction:
-// - sideways the wall never ends: it keeps repeating to the left and right;
-// - up and down it has a top and a bottom. Pulling past either end stretches a little
-//   and springs back, like scrolling past the end of a page on a phone.
-// Photos drift gently inside their frames as the wall moves, which gives
-// a sense of depth. Tapping a photo grows it to fill the screen, with the piece's
-// name, price and a button to its product page.
+// The main photo of each piece, shown once, in a centred, staggered group on a dark
+// wall. The photos answer to the visitor's hands:
+// - pinching with two fingers (or scrolling with a mouse) shrinks the group a little,
+//   loosening the photos like prints on a table, and brings it back;
+// - dragging moves it. Each photo follows at its own pace, so the group stretches and
+//   gathers again, then glides and settles back into place when let go.
+// When nobody touches the page for a moment, the photos float as if on water.
+//   Pointing at one with a mouse, or holding a finger on it, stops just that one.
+// Tapping a photo grows it to fill the screen, with the piece's name, price and a
+// button to its product page.
 //
 // Built for speed (see the performance notes in memory / README):
-// - Only enough columns to cover the screen (plus a margin) exist. When a column leaves
-//   the left or right edge it wraps around to the other side, so the wall looks endless
-//   sideways while the page holds only a few dozen tiles.
-// - While moving, tiles are positioned directly (not by React re-rendering), once per
-//   screen refresh, using only "transform", which the graphics chip handles cheaply.
+// - Photos are moved directly (not by React re-rendering), once per screen refresh,
+//   using only "transform", which the graphics chip handles cheaply.
+// - This animation only runs while something is moving, then stops completely. (The
+//   floating is done by the browser itself, see lib/floating.ts.)
+// - Only photos on or near the screen are moved and downloaded, so it stays quick with
+//   hundreds of products.
 // - Each tile picks the smallest photo file that looks sharp at its size.
 import {
   useCallback,
@@ -31,115 +32,187 @@ import { CloseIcon } from "../components/icons";
 import { photoSrcSet, useCatalog, type Photo } from "../data/products";
 import { usePrice } from "../store/currency";
 import { shade } from "../lib/color";
+import { startFloating, type Floating } from "../lib/floating";
 import { useMediaQuery } from "../lib/useMediaQuery";
 import { useUi } from "../store/ui";
 
-// What the wall shows:
-// - true: only the main (first) photo of each product colour, each one once, in a
-//   centred group that moves up and down only;
-// - false: every photo, repeated so the wall never ends sideways.
-const MAIN_PHOTOS_ONLY = true;
-
 // The wall's own colour: near-black, like a dark gallery wall.
 const WALL_COLOUR = "#121213";
-
-// How the wall is measured. Phones get bigger tiles (about two across), computers
-// smaller ones (about four across), with a small gap between them.
-interface Layout {
-  tileW: number; // tile width in pixels
-  tileH: number; // tile height (photos are 4:5, so 1.25 x the width)
-  gap: number;
-  cellW: number; // tile plus gap: the distance from one tile to the next
-  cellH: number;
-  cols: number; // how many columns and rows of tiles exist
-  rows: number;
-  width: number; // the width of one full sideways repeat of the wall
-  height: number; // the wall's full height, from its top edge to its bottom edge
-}
 
 // Space kept clear above the wall's top (for the header) and below its bottom.
 const TOP_SPACE = 88;
 const BOTTOM_SPACE = 24;
 
-// Work out the tile sizes for a screen. There are always enough columns to cover the
-// screen plus one spare on each side, so a column wrapping from one edge to the other
-// always does so off-screen. There are enough rows for every photo to appear, and for
-// the wall to be at least a little taller than the screen so there's something to scroll.
+// How far the group can be zoomed: from its normal size (100%) down to 80%. It's there
+// to play with, not to look at details (tapping a photo does that).
+const MIN_ZOOM = 0.8;
+const MAX_ZOOM = 1;
+// Zooming can pull this much past those ends before it springs back, like elastic.
+const ZOOM_STRETCH = 1.12;
+
+// Loose prints: as the group is zoomed out, the photos drift apart and tilt, like
+// prints dropped on a table, and straighten up again on the way back.
+// The photos take turns with these tilts (in degrees, reached at the smallest zoom).
+const TILTS = [-5, 4, 3, -4];
+// How much of the zoom the spaces between photos follow (less than 1 = drifting apart).
+const SPREAD = 0.55;
+// While dragged, photos that trail behind also lean: degrees per pixel, and the most.
+const LEAN = 0.06;
+const MAX_LEAN = 6;
+
+// Physics for the flick: how much speed is kept per 16 ms frame, normally and once
+// the group has been thrown past its resting place.
+const FRICTION = 0.94;
+const EDGE_FRICTION = 0.8;
+// How much of the way back to its resting place the group springs per frame.
+const SPRING = 0.1;
+// Pulling past the resting place gets harder the further it goes; at this many pixels
+// the group follows at half the finger's speed.
+const STRETCH = 100;
+// How quickly each photo catches up with the hand (share of the way per frame). The
+// photos take turns with these, so some trail behind others and the group feels alive.
+const FOLLOW = [0.32, 0.17, 0.23];
+// A press that moves less than this many pixels is a tap (opens the photo), not a drag.
+const TAP_DISTANCE = 6;
+// How far a photo drifts inside its frame (as a share of the frame), for depth.
+const DRIFT = 0.05;
+
+// Touch screens: holding a finger still on a photo is like pointing at it with a mouse.
+// After the first time the photo is brought forward (the others fade back a little);
+// from the second, lifting the finger doesn't open the photo, as it was only a look.
+const HOLD_MS = 200;
+const LOOK_MS = 500;
+
+// How long the page must be left alone before the photos start to float.
+const IDLE_MS = 1000;
+// How high they're lifted: a share of a photo's height, up to the size of the gap between
+// photos on computers, so they don't cover each other.
+const FLOAT_RISE = 0.05;
+const MAX_FLOAT_RISE = 12;
+// How long the swell takes to travel one column across, and one row down.
+const SWELL_ACROSS = 350;
+const SWELL_DOWN = 450;
+
+// How the wall is measured.
+interface Layout {
+  tileW: number; // tile width in pixels
+  tileH: number; // tile height (photos are 4:5, so 1.25 x the width)
+  cellW: number; // tile plus gap: the distance from one tile to the next
+  cellH: number;
+  width: number; // the size of the whole group of photos
+  height: number;
+  viewW: number; // the size of the screen it was measured for
+  viewH: number;
+  margin: number; // space kept clear at the sides
+  fits: boolean; // whether every photo is on screen at once (no scrolling needed)
+  // The middle of each tile, measured from the middle of the group.
+  tiles: { x: number; y: number }[];
+}
+
+// Work out the tile sizes and places for a screen. Every second column hangs half a
+// tile lower, so it reads as a staggered collage, not a plain grid.
+// 1. First try to show every photo at once: of all possible numbers of columns, take
+//    the one that gives the biggest photos (never bigger than the normal size).
+// 2. If that would make them too small to enjoy, use the normal size instead, and the
+//    visitor scrolls through the rows.
 function measure(viewW: number, viewH: number, photoCount: number): Layout {
   const phone = viewW < 640;
-  if (MAIN_PHOTOS_ONLY) return measureOnce(viewW, photoCount, phone);
-  const tileW = Math.round(
-    phone ? viewW * 0.56 : Math.min(Math.max(viewW * 0.24, 220), 420),
-  );
-  const tileH = Math.round(tileW * 1.25);
-  const gap = phone ? 8 : 12;
-  const cellW = tileW + gap;
-  const cellH = tileH + gap;
-  const cols = Math.max(6, Math.ceil(viewW / cellW) + 2);
-  const rows = Math.max(
-    Math.ceil(photoCount / cols) + 1,
-    Math.ceil(viewH / cellH) + 1,
-  );
-  return {
-    tileW,
-    tileH,
-    gap,
-    cellW,
-    cellH,
-    cols,
-    rows,
-    width: cols * cellW,
-    // The rows, minus the last gap, plus the half tile the lowered columns stick out.
-    height: rows * cellH - gap + cellH / 2,
-  };
-}
-
-// The same measurements when each photo appears only once: as many columns as fit
-// between the side margins (two on phones), and just enough rows for the photos.
-function measureOnce(
-  viewW: number,
-  photoCount: number,
-  phone: boolean,
-): Layout {
   const margin = phone ? 16 : 32;
   const gap = phone ? 8 : 12;
-  const room = viewW - margin * 2;
-  const tileW = Math.round(
-    phone ? (room - gap) / 2 : Math.min(Math.max(viewW * 0.24, 220), 420),
+  const roomX = viewW - margin * 2;
+  const roomY = viewH - TOP_SPACE - BOTTOM_SPACE;
+  // The normal (biggest) and the smallest acceptable width of a photo.
+  const normalW = Math.floor(
+    phone ? (roomX - gap) / 2 : Math.min(Math.max(viewW * 0.24, 220), 420),
   );
-  const tileH = Math.round(tileW * 1.25);
+  const smallestW = phone ? 125 : 200;
+
+  // How many rows tall the group is with some number of columns. The lowered column
+  // adds half a row, but only when the last row reaches it.
+  const rowsFor = (cols: number) => {
+    const rows = Math.ceil(photoCount / cols);
+    const inLastRow = photoCount - (rows - 1) * cols;
+    return rows + (inLastRow > 1 ? 0.5 : 0);
+  };
+
+  // Step 1: the number of columns that shows every photo at the biggest size.
+  let cols = 1;
+  let tileW = 0;
+  for (let c = 1; c <= photoCount; c++) {
+    const widthLimit = (roomX + gap) / c - gap;
+    const heightLimit = ((roomY + gap) / rowsFor(c) - gap) / 1.25;
+    const size = Math.floor(Math.min(normalW, widthLimit, heightLimit));
+    if (size >= tileW) {
+      cols = c;
+      tileW = size;
+    }
+  }
+  // Step 2: too small, so normal size and scrolling.
+  const fits = tileW >= smallestW;
+  if (!fits) {
+    tileW = normalW;
+    cols = clamp(Math.floor((roomX + gap) / (tileW + gap)), 1, photoCount);
+  }
+
+  const tileH = Math.floor(tileW * 1.25);
   const cellW = tileW + gap;
   const cellH = tileH + gap;
-  const fitting = phone ? 2 : Math.floor((room + gap) / cellW);
-  const cols = Math.min(photoCount, fitting);
-  const rows = Math.ceil(photoCount / cols);
-  // The second column hangs half a tile lower, so it only adds to the height when the
-  // last row reaches that column.
-  const inLastRow = photoCount - (rows - 1) * cols;
+  const width = cols * cellW - gap;
+  const height = rowsFor(cols) * cellH - gap;
+  // The place of each photo, row by row, in the shop's own product order.
+  const tiles = Array.from({ length: photoCount }, (_, i) => {
+    const col = i % cols;
+    const row = Math.floor(i / cols);
+    return {
+      x: col * cellW + tileW / 2 - width / 2,
+      y: row * cellH + (col % 2 ? cellH / 2 : 0) + tileH / 2 - height / 2,
+    };
+  });
   return {
     tileW,
     tileH,
-    gap,
     cellW,
     cellH,
-    cols,
-    rows,
-    width: cols * cellW - gap,
-    height: rows * cellH - gap + (inLastRow > 1 ? cellH / 2 : 0),
+    width,
+    height,
+    viewW,
+    viewH,
+    margin,
+    fits,
+    tiles,
   };
 }
 
-// How far up and down the wall may be moved. "max" shows the wall's top just under the
-// header; "min" shows its bottom just above the screen's bottom edge. (If the whole wall
-// fits on the screen, it just sits in the middle of the space below the header.)
-function verticalLimits(layout: Layout, viewH: number) {
-  const max = TOP_SPACE;
-  const min = viewH - BOTTOM_SPACE - layout.height;
-  if (min > max) {
-    const middle = (min + max) / 2;
-    return { min: middle, max: middle };
-  }
-  return { min, max };
+// Where the group is: how far it's moved from the middle, and how much it's zoomed.
+interface View {
+  x: number;
+  y: number;
+  zoom: number;
+}
+
+// How much the distances between photos are scaled at a given zoom (see SPREAD).
+function spacing(zoom: number) {
+  return 1 + (zoom - 1) * SPREAD;
+}
+
+// How far from the middle the group may rest at a given zoom. It's 0 while the group
+// fits on the screen (it always settles in the middle), and grows once it's bigger than
+// the screen, so every edge can be reached.
+function reach(layout: Layout, zoom: number) {
+  const roomX = layout.viewW - layout.margin * 2;
+  const roomY = layout.viewH - TOP_SPACE - BOTTOM_SPACE;
+  return {
+    x: Math.max(0, (layout.width * spacing(zoom) - roomX) / 2),
+    y: Math.max(0, (layout.height * spacing(zoom) - roomY) / 2),
+  };
+}
+
+// The point the group is centred on: the middle of the space below the header.
+function centreOf(layout: Layout) {
+  return {
+    x: layout.viewW / 2,
+    y: (TOP_SPACE + layout.viewH - BOTTOM_SPACE) / 2,
+  };
 }
 
 // Keep a number between a lowest and a highest value.
@@ -147,50 +220,20 @@ function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value));
 }
 
-// Keep a number inside 0..size, wrapping round like a clock (works for negatives too).
-function wrap(value: number, size: number) {
-  return ((value % size) + size) % size;
+// Move a position by a finger's movement, with resistance past the resting range.
+function pull(value: number, by: number, range: number) {
+  const past = Math.max(0, Math.abs(value) - range);
+  return value + by / (1 + past / STRETCH);
 }
-
-// Which photo goes in which tile. Stepping through the photos several at a time (7, or
-// the nearest smaller step that still reaches every photo) spreads them out, so the same
-// look (or the same photo) rarely sits right next to itself. The first product's main
-// photo goes in the first tile, which starts centred at the top.
-function greatestCommonDivisor(a: number, b: number): number {
-  return b ? greatestCommonDivisor(b, a % b) : a;
-}
-function photoForTile(tile: number, photoCount: number) {
-  // Each photo shown once: simply keep the shop's own product order.
-  if (MAIN_PHOTOS_ONLY) return tile;
-  let step = 7;
-  while (step > 1 && greatestCommonDivisor(step, photoCount) !== 1) step--;
-  return (tile * step) % photoCount;
-}
-
-// Physics for the flick: how quickly a released wall slows down (per 16 ms frame),
-// and the speed at which it is considered stopped.
-const FRICTION = 0.94;
-const STOP_SPEED = 0.02; // pixels per millisecond
-// Pulling past the top or bottom: the wall follows the finger only this much (it
-// feels like stretching), and on release it springs back this much of the way per frame.
-const STRETCH = 0.35;
-const SPRING = 0.18;
-// A press that moves less than this many pixels is a tap (opens the photo), not a drag.
-const TAP_DISTANCE = 6;
-// How far a photo drifts inside its frame (as a share of the frame), for the depth effect.
-const DRIFT = 0.05;
 
 // The page: waits for the catalogue (usually already loaded), then shows the wall.
 export function HomePage() {
   const { status, photos: allPhotos, load } = useCatalog();
 
-  // The photos for the wall: just each colour's first (main) photo, or all of them.
+  // The photos for the wall: just each colour's first (main) photo.
   // Remembered between renders, so the wall isn't rebuilt for no reason.
   const photos = useMemo(
-    () =>
-      MAIN_PHOTOS_ONLY
-        ? allPhotos.filter((p) => p.image === p.colorway.images[0])
-        : allPhotos,
+    () => allPhotos.filter((p) => p.image === p.colorway.images[0]),
     [allPhotos],
   );
 
@@ -225,10 +268,13 @@ export function HomePage() {
       </main>
     );
   }
-  return <GalleryWall photos={photos} />;
+  // The key is the list of photos: when a piece is added or archived while the page is
+  // open, the wall is rebuilt for the new set (its tile places, and any opened photo,
+  // belong to the old one).
+  return <GalleryWall key={photos.map((p) => p.id).join()} photos={photos} />;
 }
 
-// The wall itself, the "drag to explore" hint, and the opened photo.
+// The wall itself and the opened photo.
 function GalleryWall({ photos }: { photos: Photo[] }) {
   const setBackground = useUi((s) => s.setBackground);
   const reduceMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
@@ -244,33 +290,50 @@ function GalleryWall({ photos }: { photos: Photo[] }) {
     index: number;
     from: DOMRect | null;
   } | null>(null);
-  // Whether there is anything to drag to: not when every photo already fits on screen.
-  const { min: lowest, max: highest } = verticalLimits(
-    layout,
-    window.innerHeight,
-  );
-  const canExplore = !MAIN_PHOTOS_ONLY || lowest < highest;
-  // Whether the visitor has moved the wall yet (hides the hint once they have).
-  const [explored, setExplored] = useState(false);
 
   // Everything that changes many times a second lives in refs (not React state), so
   // changing it doesn't make React rebuild the page.
   const frameRef = useRef<HTMLElement | null>(null);
   const tileRefs = useRef<(HTMLDivElement | null)[]>([]);
   const imgRefs = useRef<(HTMLImageElement | null)[]>([]);
-  const offset = useRef({ x: 0, y: 0 }); // how far the wall has been moved
+  const target = useRef<View>({ x: 0, y: 0, zoom: 1 }); // where the group is heading
+  const followers = useRef<View[]>([]); // where each photo has got to so far
+  const nearRef = useRef<boolean[]>([]); // which photos are on or near the screen
+  // How many photos (from the top) have been needed so far; only these are downloaded.
+  const loadedRef = useRef(0);
+  const [loaded, setLoaded] = useState(0);
   const velocity = useRef({ x: 0, y: 0 }); // flick speed, pixels per ms
-  const frameRequest = useRef(0); // the pending screen-refresh update, if any
-  const lastFrame = useRef(0); // time of the previous coasting frame
+  const frameRequest = useRef(0); // the pending screen-refresh update (0 = at rest)
+  const lastFrame = useRef(0); // time of the previous frame
   const dragged = useRef(false); // true if the current press turned into a drag
-  const press = useRef<{
-    id: number;
-    startX: number;
-    startY: number;
-    x: number;
-    y: number;
-    t: number;
-  } | null>(null);
+  // Every finger (or mouse button) currently pressed, and where it was last seen.
+  const fingers = useRef(
+    new Map<number, { x: number; y: number; t: number }>(),
+  );
+  const pressStart = useRef({ x: 0, y: 0 });
+
+  // The photos while they float (null while they don't), and the one under the mouse or
+  // a resting finger.
+  const floating = useRef<Floating | null>(null);
+  const pointedAt = useRef<HTMLElement | null>(null);
+  // The photo a finger is held on: since when, and the timer that brings it forward.
+  const held = useRef<{ piece: HTMLElement; since: number; timer: number }>(
+    null,
+  );
+  // Taps are ignored until this moment (just after a long look, see LOOK_MS).
+  const ignoreTapsUntil = useRef(0);
+
+  // The finger was lifted, or started to drag or pinch: the photo joins the others again.
+  const endHold = useCallback(() => {
+    if (!held.current) return;
+    const { piece, timer } = held.current;
+    held.current = null;
+    window.clearTimeout(timer);
+    piece.classList.remove("is-held");
+    const element = piece.firstElementChild as HTMLElement;
+    if (pointedAt.current === element) pointedAt.current = null;
+    floating.current?.release(element);
+  }, []);
 
   // The wall uses the dark gallery colour, and the page stays still underneath it
   // (no pull-to-refresh or trackpad "back" swipe while dragging). Both are undone on leave.
@@ -288,218 +351,291 @@ function GalleryWall({ photos }: { photos: Photo[] }) {
     const onResize = () =>
       setLayout(measure(window.innerWidth, window.innerHeight, photos.length));
     window.addEventListener("resize", onResize);
+    // The screen may already have changed while the page was loading, before anyone was
+    // listening (e.g. a phone turned sideways), so check once now.
+    if (
+      window.innerWidth !== layout.viewW ||
+      window.innerHeight !== layout.viewH
+    )
+      onResize();
     return () => window.removeEventListener("resize", onResize);
-  }, [photos.length]);
+  }, [photos.length, layout.viewW, layout.viewH]);
 
-  // The tiles: one per column and row, each with its photo. The first tile showing a
-  // given photo is the "real" one; repeats are skipped by screen readers and the Tab
-  // key, so each photo is announced once.
-  const tiles = useMemo(() => {
-    const seen = new Set<number>();
-    const list: { col: number; row: number; photo: number; repeat: boolean }[] =
-      [];
-    for (let row = 0; row < layout.rows; row++) {
-      for (let col = 0; col < layout.cols; col++) {
-        // Each photo shown once: leave the rest of the last row empty.
-        if (MAIN_PHOTOS_ONLY && list.length === photos.length) break;
-        const photo = photoForTile(row * layout.cols + col, photos.length);
-        list.push({ col, row, photo, repeat: seen.has(photo) });
-        seen.add(photo);
+  // Put every photo where its follower has got to. The picture inside each frame is
+  // also nudged a little against its position on screen, so it seems to sit slightly
+  // behind the wall (the depth "drift").
+  // While moving, photos well off the screen are left alone (they stay parked where they
+  // went out of view). `everything` places those too: on opening, and once at rest, so
+  // the Tab key can find them.
+  const draw = useCallback(
+    (everything: boolean) => {
+      const centre = centreOf(layout);
+      let furthest = loadedRef.current;
+      layout.tiles.forEach((tile, i) => {
+        const el = tileRefs.current[i];
+        const at = followers.current[i];
+        if (!el || !at) return;
+        // The middle of the tile, measured from the middle of the wall.
+        const x = tile.x * spacing(at.zoom) + at.x;
+        const y = tile.y * spacing(at.zoom) + at.y;
+        const middle = centre.y + y;
+        // Within two screens' height of the top: time to start downloading it. Photos are
+        // in row order, so everything before it is loaded as well.
+        if (middle < layout.viewH * 2) furthest = Math.max(furthest, i + 1);
+        // On screen, or less than a photo's height away from it?
+        const near =
+          middle > -layout.tileH && middle < layout.viewH + layout.tileH;
+        if (near !== nearRef.current[i]) {
+          nearRef.current[i] = near;
+          el.classList.toggle("is-near", near);
+        } else if (!near && !everything) return;
+        const left = centre.x + x - layout.tileW / 2;
+        const top = centre.y + y - layout.tileH / 2;
+        // The tilt: none at normal size, more as it's zoomed out, plus a lean while the
+        // photo is trailing behind the hand.
+        let tilt = 0;
+        if (!reduceMotion) {
+          const loose = clamp((1 - at.zoom) / (1 - MIN_ZOOM), 0, 1.5);
+          // Trailing up or down leans neighbours opposite ways, so scrolling ruffles them.
+          const side = Math.sign(TILTS[i % TILTS.length]);
+          const behind =
+            (target.current.x - at.x + (target.current.y - at.y) * side) * LEAN;
+          tilt =
+            TILTS[i % TILTS.length] * loose +
+            clamp(behind, -MAX_LEAN, MAX_LEAN);
+        }
+        el.style.transform = `translate3d(${left}px, ${top}px, 0) rotate(${tilt}deg) scale(${at.zoom})`;
+        const img = imgRefs.current[i];
+        if (img && !reduceMotion) {
+          // Limited to the room the slightly enlarged picture has inside its frame.
+          const driftX =
+            clamp((-x / layout.viewW) * DRIFT, -DRIFT, DRIFT) * 100;
+          const driftY =
+            clamp((-y / layout.viewH) * DRIFT, -DRIFT, DRIFT) * 100;
+          img.style.transform = `translate3d(${driftX}%, ${driftY}%, 0) scale(1.12)`;
+        }
+      });
+      // Let React add the newly needed photos (only when there are some).
+      if (furthest > loadedRef.current) {
+        loadedRef.current = furthest;
+        setLoaded(furthest);
       }
-    }
-    return list;
-  }, [layout, photos.length]);
+    },
+    [layout, reduceMotion],
+  );
 
-  // Place every tile for the wall's current offset. Sideways, each tile wraps to the far
-  // side once it's a whole tile past an edge; up and down, the wall simply moves. Odd columns sit half a tile lower than even
-  // ones, so the wall reads as a staggered collage rather than a plain grid.
-  // The photo inside each tile is nudged a little against its position on screen, so
-  // photos seem to sit slightly behind the wall (the depth "drift").
-  const draw = useCallback(() => {
-    const { cellW, cellH, tileW, tileH, width } = layout;
-    const viewW = window.innerWidth;
-    const viewH = window.innerHeight;
-    tiles.forEach((tile, i) => {
-      const el = tileRefs.current[i];
-      if (!el) return;
-      const stagger = tile.col % 2 ? cellH / 2 : 0;
-      // Shown once, the columns stay centred; otherwise they wrap round endlessly.
-      const x = MAIN_PHOTOS_ONLY
-        ? (viewW - width) / 2 + tile.col * cellW
-        : wrap(tile.col * cellW + offset.current.x + cellW, width) - cellW;
-      const y = tile.row * cellH + stagger + offset.current.y;
-      el.style.transform = `translate3d(${x}px, ${y}px, 0)`;
-      const img = imgRefs.current[i];
-      if (img && !reduceMotion) {
-        // -1 at the left/top edge of the screen, +1 at the right/bottom edge.
-        const fromCentreX = (x + tileW / 2 - viewW / 2) / viewW;
-        const fromCentreY = (y + tileH / 2 - viewH / 2) / viewH;
-        img.style.transform = `translate3d(${-fromCentreX * DRIFT * 100}%, ${-fromCentreY * DRIFT * 100}%, 0) scale(1.12)`;
+  // One step of the movement, run on each screen refresh until everything is at rest.
+  // (A named function, so each frame can ask for the next one by name.)
+  const animate = useCallback(
+    function frame(now: number) {
+      const steps = clamp((now - lastFrame.current) / 16, 0.1, 3);
+      lastFrame.current = now;
+      const to = target.current;
+      const v = velocity.current;
+      let moving = fingers.current.size > 0 && dragged.current;
+
+      // Nobody is holding the group: let it glide on, and spring back if it's past
+      // its resting range or zoomed too far.
+      if (!fingers.current.size) {
+        const spring = 1 - (1 - SPRING) ** steps;
+        to.zoom += (clamp(to.zoom, MIN_ZOOM, MAX_ZOOM) - to.zoom) * spring;
+        const range = reach(layout, to.zoom);
+        for (const axis of ["x", "y"] as const) {
+          to[axis] += v[axis] * steps * 16;
+          const rest = clamp(to[axis], -range[axis], range[axis]);
+          const past = to[axis] - rest;
+          v[axis] *= (past ? EDGE_FRICTION : FRICTION) ** steps;
+          to[axis] -= past * spring;
+          if (Math.abs(past) > 0.1 || Math.abs(v[axis]) > 0.02) moving = true;
+        }
       }
-    });
-  }, [layout, tiles, reduceMotion]);
 
-  // The wall's current up/down limits (see verticalLimits).
-  const limits = useCallback(
-    () => verticalLimits(layout, window.innerHeight),
+      // Each photo goes part of the way to where the group is heading, at its own pace.
+      followers.current.forEach((at, i) => {
+        const pace = reduceMotion
+          ? 1
+          : 1 - (1 - FOLLOW[i % FOLLOW.length]) ** steps;
+        at.x += (to.x - at.x) * pace;
+        at.y += (to.y - at.y) * pace;
+        at.zoom += (to.zoom - at.zoom) * pace;
+        if (
+          Math.abs(to.x - at.x) > 0.1 ||
+          Math.abs(to.y - at.y) > 0.1 ||
+          Math.abs(to.zoom - at.zoom) > 0.0005
+        )
+          moving = true;
+      });
+      draw(!moving);
+
+      // Carry on next frame, or stop. At rest the "is-moving" mark comes off, which
+      // lets the browser redraw the photos sharp at their new size.
+      if (moving) {
+        frameRequest.current = requestAnimationFrame(frame);
+      } else {
+        frameRequest.current = 0;
+        frameRef.current?.classList.remove("is-moving");
+      }
+    },
+    [draw, layout, reduceMotion],
+  );
+
+  // Start the movement, if it isn't already running.
+  const wake = useCallback(() => {
+    if (frameRequest.current) return;
+    lastFrame.current = performance.now();
+    frameRef.current?.classList.add("is-moving");
+    frameRequest.current = requestAnimationFrame(animate);
+  }, [animate]);
+
+  // Zoom by some factor while keeping the point under the fingers (or mouse) in place.
+  const zoomAt = useCallback(
+    (factor: number, pointX: number, pointY: number) => {
+      const to = target.current;
+      const centre = centreOf(layout);
+      const zoom = clamp(
+        to.zoom * factor,
+        MIN_ZOOM / ZOOM_STRETCH,
+        MAX_ZOOM * ZOOM_STRETCH,
+      );
+      const ratio = spacing(zoom) / spacing(to.zoom);
+      to.x = pointX - centre.x - (pointX - centre.x - to.x) * ratio;
+      to.y = pointY - centre.y - (pointY - centre.y - to.y) * ratio;
+      to.zoom = zoom;
+    },
     [layout],
   );
 
-  // Start at the top of the wall with the first tile centred sideways, and re-place
-  // everything whenever the layout changes (keeping the wall within its top and
-  // bottom). Runs before the browser paints, so nothing jumps.
+  // Move the group by a set distance, stopping at its edges (keys, Tab).
+  const slideBy = useCallback(
+    (dx: number, dy: number) => {
+      const to = target.current;
+      const range = reach(layout, to.zoom);
+      velocity.current = { x: 0, y: 0 };
+      to.x = clamp(to.x + dx, -range.x, range.x);
+      to.y = clamp(to.y + dy, -range.y, range.y);
+      wake();
+    },
+    [layout, wake],
+  );
+
+  // Place everything when the page opens (at the top of the wall) and whenever the
+  // layout changes. Runs before the browser paints, so nothing jumps. The clean-up
+  // stops any running movement, also when leaving the page.
   const placed = useRef(false);
   useLayoutEffect(() => {
-    const { min, max } = limits();
-    if (!placed.current) {
-      offset.current = { x: (window.innerWidth - layout.tileW) / 2, y: max };
-      placed.current = true;
-    }
-    offset.current.y = clamp(offset.current.y, min, max);
-    draw();
-  }, [draw, layout, limits]);
-
-  // Move the wall by some pixels and redraw on the next screen refresh (at most once
-  // per refresh, however many movements arrive in between).
-  // Up and down, a finger drag ("stretch") can pull a little past the top or bottom,
-  // with resistance; the wheel and trackpad simply stop at the ends.
-  const moveBy = useCallback(
-    (dx: number, dy: number, stretch: boolean) => {
-      const { min, max } = limits();
-      const y = offset.current.y;
-      offset.current.x += dx;
-      if (!stretch) offset.current.y = clamp(y + dy, min, max);
-      else if (y > max || y < min) offset.current.y = y + dy * STRETCH;
-      else offset.current.y = y + dy;
+    const to = target.current;
+    const range = reach(layout, to.zoom);
+    to.x = clamp(to.x, -range.x, range.x);
+    to.y = placed.current ? clamp(to.y, -range.y, range.y) : range.y;
+    placed.current = true;
+    velocity.current = { x: 0, y: 0 };
+    followers.current = layout.tiles.map(() => ({ ...to }));
+    draw(true);
+    return () => {
       cancelAnimationFrame(frameRequest.current);
-      frameRequest.current = requestAnimationFrame(draw);
-    },
-    [draw, limits],
-  );
+      frameRequest.current = 0;
+    };
+  }, [draw, layout]);
 
-  // After a release: keep the wall gliding, slowing a little each frame until it stops.
-  // If it's past the top or bottom (pulled there, or carried there by a flick), the
-  // up/down glide stops and the wall springs back to the edge instead.
-  // (A named function, so each frame can ask for the next one by name.)
-  const coast = useCallback(
-    function coastFrame(now: number) {
-      const dt = Math.min(48, now - lastFrame.current || 16);
-      lastFrame.current = now;
-      const v = velocity.current;
-      const { min, max } = limits();
-      offset.current.x += v.x * dt;
-      offset.current.y += v.y * dt;
-      const slow = FRICTION ** (dt / 16);
-      v.x *= slow;
-      v.y *= slow;
-      // Past an end: drop the up/down speed and ease back towards the edge.
-      const edge = clamp(offset.current.y, min, max);
-      const overshoot = offset.current.y - edge;
-      if (overshoot) {
-        v.y = 0;
-        offset.current.y =
-          Math.abs(overshoot) < 0.5
-            ? edge
-            : edge + overshoot * (1 - SPRING) ** (dt / 16);
-      }
-      draw();
-      if (Math.hypot(v.x, v.y) > STOP_SPEED || offset.current.y !== edge) {
-        frameRequest.current = requestAnimationFrame(coastFrame);
-      }
-    },
-    [draw, limits],
-  );
-
-  // Glide the wall smoothly by a set distance (keyboard arrows, focusing a tile),
-  // stopping at the top or bottom of the wall.
-  const glideBy = useCallback(
-    (dx: number, wantedDy: number) => {
-      cancelAnimationFrame(frameRequest.current);
-      const start = { ...offset.current };
-      const { min, max } = limits();
-      const dy = clamp(start.y + wantedDy, min, max) - start.y;
-      const began = performance.now();
-      const duration = reduceMotion ? 1 : 450;
-      const step = (now: number) => {
-        const t = Math.min(1, (now - began) / duration);
-        const eased = 1 - (1 - t) ** 3; // fast start, gentle landing
-        offset.current = { x: start.x + dx * eased, y: start.y + dy * eased };
-        draw();
-        if (t < 1) frameRequest.current = requestAnimationFrame(step);
-      };
-      frameRequest.current = requestAnimationFrame(step);
-    },
-    [draw, reduceMotion, limits],
-  );
-
-  // Stop any running animation when leaving the page.
-  useEffect(() => () => cancelAnimationFrame(frameRequest.current), []);
-
-  // Press down (finger, mouse or pen): stop any glide and remember where it started.
+  // A finger (or the mouse) goes down: stop any glide and remember where it is.
   // The movement and release are followed on the whole window, so a drag keeps working
   // even if the pointer slides over the header.
   function onPointerDown(e: ReactPointerEvent) {
-    if (e.button !== 0 || opened) return;
-    cancelAnimationFrame(frameRequest.current);
+    if (e.button !== 0 || opened || fingers.current.size >= 2) return;
     velocity.current = { x: 0, y: 0 };
-    dragged.current = false;
-    press.current = {
-      id: e.pointerId,
-      startX: e.clientX,
-      startY: e.clientY,
+    if (!fingers.current.size) {
+      dragged.current = false;
+      pressStart.current = { x: e.clientX, y: e.clientY };
+    } else {
+      // A second finger means a pinch, never a tap.
+      dragged.current = true;
+      endHold();
+    }
+    fingers.current.set(e.pointerId, {
       x: e.clientX,
       y: e.clientY,
       t: performance.now(),
-    };
+    });
   }
 
-  // Follow the pointer while it's pressed, and let go into a glide when it's released.
+  // Follow the fingers while they're down, and let go into a glide on release.
   useEffect(() => {
+    const down = fingers.current;
     const onMove = (e: PointerEvent) => {
-      const p = press.current;
-      if (!p || e.pointerId !== p.id) return;
-      // Only becomes a drag after a few pixels, so a slightly shaky tap still opens.
-      if (
-        !dragged.current &&
-        Math.hypot(e.clientX - p.startX, e.clientY - p.startY) > TAP_DISTANCE
-      ) {
-        dragged.current = true;
-        frameRef.current?.classList.add("is-dragging");
-        setExplored(true);
+      const finger = down.get(e.pointerId);
+      if (!finger) return;
+      const to = target.current;
+      const range = reach(layout, to.zoom);
+
+      // Two fingers: the change in distance between them zooms, and the movement of
+      // the point halfway between them drags the group along.
+      if (down.size === 2) {
+        const other = [...down.entries()].find(
+          ([id]) => id !== e.pointerId,
+        )![1];
+        const before = Math.hypot(finger.x - other.x, finger.y - other.y);
+        const after = Math.hypot(e.clientX - other.x, e.clientY - other.y);
+        to.x += (e.clientX - finger.x) / 2;
+        to.y += (e.clientY - finger.y) / 2;
+        zoomAt(
+          Math.max(after, 1) / Math.max(before, 1),
+          (e.clientX + other.x) / 2,
+          (e.clientY + other.y) / 2,
+        );
+        finger.x = e.clientX;
+        finger.y = e.clientY;
+        finger.t = performance.now();
+        wake();
+        return;
       }
-      if (!dragged.current) return;
+
+      // One finger: only becomes a drag after a few pixels, so a slightly shaky tap
+      // still opens the photo.
+      if (!dragged.current) {
+        const start = pressStart.current;
+        if (Math.hypot(e.clientX - start.x, e.clientY - start.y) < TAP_DISTANCE)
+          return;
+        dragged.current = true;
+        endHold();
+        frameRef.current?.classList.add("is-dragging");
+      }
       // Measure the speed from the previous position, smoothing out jitter.
       const now = performance.now();
-      const dt = Math.max(1, now - p.t);
-      const dx = e.clientX - p.x;
-      const dy = e.clientY - p.y;
+      const dt = Math.max(1, now - finger.t);
+      const dx = e.clientX - finger.x;
+      const dy = e.clientY - finger.y;
       velocity.current = {
         x: velocity.current.x * 0.3 + (dx / dt) * 0.7,
         y: velocity.current.y * 0.3 + (dy / dt) * 0.7,
       };
-      p.x = e.clientX;
-      p.y = e.clientY;
-      p.t = now;
-      moveBy(dx, dy, true);
+      finger.x = e.clientX;
+      finger.y = e.clientY;
+      finger.t = now;
+      to.x = pull(to.x, dx, range.x);
+      to.y = pull(to.y, dy, range.y);
+      wake();
     };
     const onUp = (e: PointerEvent) => {
-      const p = press.current;
-      if (!p || e.pointerId !== p.id) return;
-      press.current = null;
+      const finger = down.get(e.pointerId);
+      if (!finger) return;
+      down.delete(e.pointerId);
+      // Glide on only if the finger was still moving just before it was lifted.
+      // (Lifting one finger of a pinch leaves the other one dragging.)
+      if (down.size || performance.now() - finger.t >= 80)
+        velocity.current = { x: 0, y: 0 };
+      if (down.size) return;
       frameRef.current?.classList.remove("is-dragging");
+      // A long look at one photo: lifting the finger shouldn't open it.
+      if (held.current && performance.now() - held.current.since > LOOK_MS)
+        ignoreTapsUntil.current = performance.now() + 400;
+      endHold();
       // Forget the drag just after this release, once the browser has sent (and
       // openTile has ignored) the click that follows it, so the next tap or Enter
       // key press opens a photo again.
       window.setTimeout(() => {
         dragged.current = false;
       }, 0);
-      // Glide on if the pointer was still moving just before it was released;
-      // otherwise stand still (the glide also springs the wall back if it was pulled
-      // past the top or bottom).
-      if (!dragged.current) return;
-      if (performance.now() - p.t >= 80) velocity.current = { x: 0, y: 0 };
-      lastFrame.current = performance.now();
-      frameRequest.current = requestAnimationFrame(coast);
+      wake();
     };
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
@@ -509,10 +645,11 @@ function GalleryWall({ photos }: { photos: Photo[] }) {
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onUp);
     };
-  }, [moveBy, coast]);
+  }, [endHold, layout, wake, zoomAt]);
 
-  // Mouse wheel and two-finger trackpad scrolling move the wall too: sideways endlessly,
-  // up and down until the top or bottom.
+  // Mouse wheel and trackpad. Pinching on a trackpad always zooms (browsers report it
+  // as a wheel movement with Ctrl held). Plain scrolling zooms too while all the photos
+  // fit on the screen; once there are more than fit, it scrolls through them instead.
   // (Added by hand because React's own wheel listener isn't allowed to stop the page
   // from scrolling or the browser from going "back" on a sideways swipe.)
   useEffect(() => {
@@ -521,66 +658,197 @@ function GalleryWall({ photos }: { photos: Photo[] }) {
     const onWheel = (e: WheelEvent) => {
       if (opened) return;
       e.preventDefault();
-      cancelAnimationFrame(frameRequest.current);
-      // Shift + wheel on a plain mouse moves sideways.
-      const sideways = e.shiftKey && !e.deltaX;
-      moveBy(
-        -(sideways ? e.deltaY : e.deltaX),
-        sideways ? 0 : -e.deltaY,
-        false,
-      );
-      setExplored(true);
+      // Some mice count in lines of text rather than pixels.
+      const unit = e.deltaMode === 1 ? 16 : 1;
+      if (e.ctrlKey || layout.fits) {
+        const amount = clamp(e.deltaY * unit, -100, 100);
+        const strength = e.ctrlKey ? 0.01 : 0.002;
+        velocity.current = { x: 0, y: 0 };
+        zoomAt(Math.exp(-amount * strength), e.clientX, e.clientY);
+        wake();
+      } else {
+        // Past the top or bottom it gives a little, then springs back.
+        const to = target.current;
+        const range = reach(layout, to.zoom);
+        velocity.current = { x: 0, y: 0 };
+        to.x = pull(to.x, -e.deltaX * unit, range.x);
+        to.y = pull(to.y, -e.deltaY * unit, range.y);
+        wake();
+      }
     };
     frame.addEventListener("wheel", onWheel, { passive: false });
     return () => frame.removeEventListener("wheel", onWheel);
-  }, [moveBy, opened]);
+  }, [layout, opened, wake, zoomAt]);
 
-  // Keyboard: arrow keys glide the wall one tile at a time.
+  // Keyboard: arrow keys move one tile at a time, + and - zoom.
   useEffect(() => {
     if (opened) return;
     const onKey = (e: KeyboardEvent) => {
+      // Leave the browser's own shortcuts (such as Ctrl and +) alone.
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
       const moves: Record<string, [number, number]> = {
         ArrowLeft: [layout.cellW, 0],
         ArrowRight: [-layout.cellW, 0],
         ArrowUp: [0, layout.cellH],
         ArrowDown: [0, -layout.cellH],
       };
+      const zooms: Record<string, number> = {
+        "+": 1.2,
+        "=": 1.2,
+        "-": 1 / 1.2,
+      };
       const move = moves[e.key];
-      if (!move) return;
+      const zoom = zooms[e.key];
+      if (!move && !zoom) return;
       e.preventDefault();
-      glideBy(move[0], move[1]);
-      setExplored(true);
+      if (zoom) {
+        const centre = centreOf(layout);
+        zoomAt(zoom, centre.x, centre.y);
+        wake();
+      } else {
+        slideBy(move[0], move[1]);
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [layout, glideBy, opened]);
+  }, [layout, opened, slideBy, wake, zoomAt]);
 
-  // Tabbing to a tile that's partly off-screen glides the wall to bring it into view.
+  // Floating: after a short while without any touch, scroll, press or key, the photos on
+  // screen start to float; the first sign of the visitor settles them again. Just moving
+  // a mouse or resting a finger doesn't: then only that photo settles (see onPoint and
+  // onHold below).
+  // Not while a photo is open, the tab is hidden, or for people who asked for less motion.
+  useEffect(() => {
+    if (opened || reduceMotion) return;
+    let timer = 0;
+
+    const float = () => {
+      // Still held, or still gliding: wait a little longer.
+      if (fingers.current.size || frameRequest.current) {
+        timer = window.setTimeout(float, IDLE_MS);
+        return;
+      }
+      // Only the photos on or near the screen. The swell reaches each one a moment
+      // after its neighbours, depending on how far across and down it is.
+      const shown = layout.tiles.flatMap((tile, i) => {
+        const element = tileRefs.current[i]?.firstElementChild;
+        if (!nearRef.current[i] || !(element instanceof HTMLElement)) return [];
+        return [{ element, tile, i }];
+      });
+      const left = Math.min(...shown.map(({ tile }) => tile.x));
+      const top = Math.min(...shown.map(({ tile }) => tile.y));
+      floating.current = startFloating(
+        shown.map(({ element, tile, i }) => ({
+          element,
+          delay:
+            ((tile.x - left) / layout.cellW) * SWELL_ACROSS +
+            ((tile.y - top) / layout.cellH) * SWELL_DOWN,
+          rise: Math.min(layout.tileH * FLOAT_RISE, MAX_FLOAT_RISE),
+          side: i % 2 ? 1 : -1,
+        })),
+        pointedAt.current,
+      );
+    };
+
+    // Any sign of the visitor: settle, and start waiting again.
+    const onActivity = (e?: Event) => {
+      // Not a reason to stop them all: a mouse moving with no button pressed, or a
+      // finger resting on the screen (until it drags or pinches).
+      if (e instanceof PointerEvent) {
+        if (e.pointerType === "mouse") {
+          if (e.type === "pointermove" && !e.buttons) return;
+        } else if (floating.current && !dragged.current) return;
+      }
+      floating.current?.settle();
+      floating.current = null;
+      window.clearTimeout(timer);
+      if (!document.hidden) timer = window.setTimeout(float, IDLE_MS);
+    };
+    const signs = [
+      "pointerdown",
+      "pointermove",
+      "pointerup",
+      "wheel",
+      "keydown",
+    ];
+    signs.forEach((sign) =>
+      window.addEventListener(sign, onActivity, { passive: true }),
+    );
+    document.addEventListener("visibilitychange", onActivity);
+    onActivity();
+    return () => {
+      floating.current?.settle();
+      floating.current = null;
+      window.clearTimeout(timer);
+      signs.forEach((sign) => window.removeEventListener(sign, onActivity));
+      document.removeEventListener("visibilitychange", onActivity);
+    };
+  }, [layout, opened, reduceMotion]);
+
+  // The mouse moves onto a photo (it settles, so it's easy to look at and click) or off
+  // it again (it goes back to floating with the others). Fingers don't count.
+  function onPoint(e: ReactPointerEvent<HTMLElement>, over: boolean) {
+    if (e.pointerType !== "mouse") return;
+    const element = e.currentTarget.firstElementChild as HTMLElement;
+    pointedAt.current = over ? element : null;
+    if (over) floating.current?.hold(element);
+    else floating.current?.release(element);
+  }
+
+  // A finger rests on a photo: the same as pointing at it with a mouse. If the finger then
+  // moves, it's a drag after all (see endHold).
+  function onHold(e: ReactPointerEvent<HTMLElement>) {
+    if (e.pointerType === "mouse" || fingers.current.size || opened) return;
+    const piece = e.currentTarget;
+    const element = piece.firstElementChild as HTMLElement;
+    pointedAt.current = element;
+    floating.current?.hold(element);
+    held.current = {
+      piece,
+      since: performance.now(),
+      timer: window.setTimeout(() => piece.classList.add("is-held"), HOLD_MS),
+    };
+  }
+
+  // Tabbing to a tile that's partly off-screen moves the wall to bring it into view.
   function onTileFocus(i: number) {
+    // A press also focuses the tile; the wall must not move under the finger then.
+    if (fingers.current.size) return;
     const rect = tileRefs.current[i]?.getBoundingClientRect();
     if (!rect) return;
-    const margin = 80;
     let dx = 0;
     let dy = 0;
-    if (rect.left < margin) dx = margin - rect.left;
-    else if (rect.right > window.innerWidth - margin)
-      dx = window.innerWidth - margin - rect.right;
-    if (rect.top < margin) dy = margin - rect.top;
-    else if (rect.bottom > window.innerHeight - margin)
-      dy = window.innerHeight - margin - rect.bottom;
-    if (dx || dy) glideBy(dx, dy);
+    if (rect.left < layout.margin) dx = layout.margin - rect.left;
+    else if (rect.right > layout.viewW - layout.margin)
+      dx = layout.viewW - layout.margin - rect.right;
+    if (rect.top < TOP_SPACE) dy = TOP_SPACE - rect.top;
+    else if (rect.bottom > layout.viewH - BOTTOM_SPACE)
+      dy = layout.viewH - BOTTOM_SPACE - rect.bottom;
+    if (dx || dy) slideBy(dx, dy);
   }
 
   // A tap (not a drag) on a tile opens its photo, growing out of the tile.
   function openTile(i: number) {
-    if (dragged.current) return;
-    const rect = tileRefs.current[i]?.getBoundingClientRect() ?? null;
-    setOpened({ index: tiles[i].photo, from: rect });
+    if (dragged.current || performance.now() < ignoreTapsUntil.current) return;
+    // The middle of the tile as it is on screen, at its own size without the tilt.
+    const rect = tileRefs.current[i]?.getBoundingClientRect();
+    const zoom = followers.current[i]?.zoom ?? 1;
+    const w = layout.tileW * zoom;
+    const h = layout.tileH * zoom;
+    const from = rect
+      ? new DOMRect(
+          rect.left + (rect.width - w) / 2,
+          rect.top + (rect.height - h) / 2,
+          w,
+          h,
+        )
+      : null;
+    setOpened({ index: i, from });
   }
 
   // Pointing at a tile softly tints the wall with that piece's colour (mouse only).
   function tint(photo: Photo) {
-    if (press.current) return;
+    if (fingers.current.size) return;
     setBackground(shade(photo.colorway.background, -0.55));
   }
 
@@ -594,59 +862,67 @@ function GalleryWall({ photos }: { photos: Photo[] }) {
       <main
         ref={frameRef}
         onPointerDown={onPointerDown}
-        aria-label="Photo gallery. Drag or use the arrow keys to explore."
+        aria-label="Photo gallery. Drag to move, pinch or use the plus and minus keys to zoom."
         className="gallery-wall fixed inset-0 z-[1] touch-none overflow-hidden select-none"
       >
         {/* One wrapper for all tiles, so they can shrink back together while dragging. */}
         <div className="gallery-tiles absolute inset-0">
-          {tiles.map((tile, i) => {
-            const photo = photos[tile.photo];
+          {photos.map((photo, i) => {
             const label = `${photo.product.name} / ${formatPrice(photo.product.price)}`;
             return (
               // The tile's position is set by draw() above, not here, so React never
               // resets it. Its size comes from the layout.
               <div
-                key={`${tile.col}-${tile.row}`}
+                key={photo.id}
                 ref={(el) => {
                   tileRefs.current[i] = el;
                 }}
-                className="absolute top-0 left-0 will-change-transform"
+                onPointerDown={onHold}
+                onPointerEnter={(e) => onPoint(e, true)}
+                onPointerLeave={(e) => onPoint(e, false)}
+                className="gallery-piece absolute top-0 left-0"
                 style={{ width: layout.tileW, height: layout.tileH }}
-                aria-hidden={tile.repeat || undefined}
               >
-                {/* The tile itself: a button that opens the photo. It fades and grows
-                    in when the page opens, the middle tiles first (delay by distance). */}
+                {/* The tile itself: a button that opens the photo. The tiles fade and
+                    grow in one after another when the page opens. */}
                 <button
                   type="button"
-                  tabIndex={tile.repeat ? -1 : undefined}
                   onClick={() => openTile(i)}
                   onFocus={() => onTileFocus(i)}
                   onMouseEnter={() => tint(photo)}
                   aria-label={`${photo.alt}. ${label}`}
-                  className="gallery-tile group relative block size-full overflow-hidden rounded-[14px] bg-white/5"
-                  style={{
-                    animationDelay: `${Math.min(tile.col + tile.row, 8) * 60}ms`,
-                  }}
+                  className="gallery-tile relative block size-full rounded-[14px]"
+                  style={{ animationDelay: `${Math.min(i, 8) * 60}ms` }}
                 >
-                  {/* The photo, a little larger than its frame so it has room to drift. */}
-                  <img
-                    ref={(el) => {
-                      imgRefs.current[i] = el;
-                    }}
-                    src={photo.image.medium}
-                    srcSet={photoSrcSet(photo.image)}
-                    sizes={`${layout.tileW}px`}
-                    alt=""
-                    draggable={false}
-                    decoding="async"
-                    // The tiles near the middle load first; the rest follow.
-                    fetchPriority={tile.col + tile.row < 3 ? "high" : "low"}
-                    className="pointer-events-none size-full object-cover will-change-transform"
-                  />
+                  {/* The frame: cuts the photo, its grain and its name to one shape with
+                      smooth, rounded edges (see .gallery-frame in index.css). */}
+                  <span className="gallery-frame relative block size-full bg-white/5">
+                    {/* The photo, a little larger than its frame so it has room to drift. */}
+                    <img
+                      ref={(el) => {
+                        imgRefs.current[i] = el;
+                      }}
+                      // Nothing to download until the photo is nearly in view.
+                      src={i < loaded ? photo.image.medium : undefined}
+                      srcSet={i < loaded ? photoSrcSet(photo.image) : undefined}
+                      sizes={`${layout.tileW}px`}
+                      alt=""
+                      draggable={false}
+                      decoding="async"
+                      // The first photos load first; the rest follow.
+                      fetchPriority={i < 4 ? "high" : "low"}
+                      className="pointer-events-none size-full object-cover"
+                    />
 
-                  {/* Name and price, shown while pointed at or focused (computers). */}
-                  <span className="pointer-events-none absolute inset-x-3 bottom-3 translate-y-1 font-mono text-[0.75rem] text-white uppercase opacity-0 transition duration-300 [text-shadow:0_1px_8px_rgb(0_0_0/0.6)] group-hover:translate-y-0 group-hover:opacity-100 group-focus-visible:translate-y-0 group-focus-visible:opacity-100">
-                    {label}
+                    {/* Name and price: always shown on phones and tablets; on computers,
+                      shown while pointed at or focused (see .gallery-label). */}
+                    <span className="gallery-label">
+                      <span className="gallery-label-name">
+                        {photo.product.name}
+                      </span>
+                      <span className="gallery-label-slash"> / </span>
+                      <span>{formatPrice(photo.product.price)}</span>
+                    </span>
                   </span>
                 </button>
               </div>
@@ -654,17 +930,6 @@ function GalleryWall({ photos }: { photos: Photo[] }) {
           })}
         </div>
       </main>
-
-      {/* A small hint at the bottom until the visitor first moves the wall (never
-          shown when all the photos already fit on the screen). */}
-      <p
-        aria-hidden="true"
-        className={`glass pointer-events-none fixed bottom-6 left-1/2 z-10 -translate-x-1/2 rounded-full px-4 py-2 font-mono text-[0.75rem] uppercase transition-opacity duration-500 ${
-          explored || !canExplore ? "opacity-0" : "opacity-100"
-        }`}
-      >
-        Drag to explore
-      </p>
 
       {/* The opened photo. */}
       {opened && (
