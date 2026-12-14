@@ -27,7 +27,7 @@ async function renderAt(path: string) {
   return result;
 }
 
-// Every photo of every product, as the gallery and lookbook show them.
+// Every photo of every product, as the lookbook shows them.
 const photos = () => useCatalog.getState().photos;
 
 // Start every test with an empty cart, everything closed, and prices in the
@@ -78,15 +78,20 @@ describe("welcome page", () => {
 });
 
 describe("shop gallery", () => {
-  // Every campaign photo appears on the wall exactly once for screen readers and the
-  // Tab key (the repeats that fill the endless wall are hidden from them).
-  it("shows every campaign photo once", async () => {
-    await renderAt("/shop");
+  // The wall shows only the main (first) photo of each product colour, once each.
+  it("shows only the main photo of each piece, once", async () => {
+    const { container } = await renderAt("/shop");
+    const main = photos().filter((p) => p.image === p.colorway.images[0]);
     // Each tile is named "<photo description>. <piece> / <price>".
-    const tiles = photos().flatMap((p) =>
-      screen.getAllByRole("button", { name: new RegExp(`^${p.alt}\\.`) }),
+    for (const p of main) {
+      expect(
+        screen.getAllByRole("button", { name: new RegExp(`^${p.alt}\\.`) }),
+      ).toHaveLength(1);
+    }
+    // No other tiles: no extra photos and no hidden repeats.
+    expect(container.querySelectorAll(".gallery-tile")).toHaveLength(
+      main.length,
     );
-    expect(tiles).toHaveLength(photos().length);
   });
 
   // Tapping a photo opens it large, with a link to the piece it shows.

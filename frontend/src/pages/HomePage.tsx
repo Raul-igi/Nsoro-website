@@ -1,6 +1,8 @@
 // HomePage (shown at /shop): the photo gallery wall.
-// Every campaign photo sits on a dark wall of rounded tiles. Visitors drag (or flick,
-// or scroll with a trackpad) in any direction:
+// Photos sit on a dark wall of rounded tiles. MAIN_PHOTOS_ONLY (below) picks between
+// two versions: just the main photo of each piece, shown once, or every photo on an
+// endless wall. On the endless wall, visitors drag (or flick, or scroll with a
+// trackpad) in any direction:
 // - sideways the wall never ends: it keeps repeating to the left and right;
 // - up and down it has a top and a bottom. Pulling past either end stretches a little
 //   and springs back, like scrolling past the end of a page on a phone.
@@ -32,6 +34,12 @@ import { shade } from "../lib/color";
 import { useMediaQuery } from "../lib/useMediaQuery";
 import { useUi } from "../store/ui";
 
+// What the wall shows:
+// - true: only the main (first) photo of each product colour, each one once, in a
+//   centred group that moves up and down only;
+// - false: every photo, repeated so the wall never ends sideways.
+const MAIN_PHOTOS_ONLY = true;
+
 // The wall's own colour: near-black, like a dark gallery wall.
 const WALL_COLOUR = "#121213";
 
@@ -59,6 +67,7 @@ const BOTTOM_SPACE = 24;
 // the wall to be at least a little taller than the screen so there's something to scroll.
 function measure(viewW: number, viewH: number, photoCount: number): Layout {
   const phone = viewW < 640;
+  if (MAIN_PHOTOS_ONLY) return measureOnce(viewW, photoCount, phone);
   const tileW = Math.round(
     phone ? viewW * 0.56 : Math.min(Math.max(viewW * 0.24, 220), 420),
   );
@@ -85,14 +94,49 @@ function measure(viewW: number, viewH: number, photoCount: number): Layout {
   };
 }
 
+// The same measurements when each photo appears only once: as many columns as fit
+// between the side margins (two on phones), and just enough rows for the photos.
+function measureOnce(
+  viewW: number,
+  photoCount: number,
+  phone: boolean,
+): Layout {
+  const margin = phone ? 16 : 32;
+  const gap = phone ? 8 : 12;
+  const room = viewW - margin * 2;
+  const tileW = Math.round(
+    phone ? (room - gap) / 2 : Math.min(Math.max(viewW * 0.24, 220), 420),
+  );
+  const tileH = Math.round(tileW * 1.25);
+  const cellW = tileW + gap;
+  const cellH = tileH + gap;
+  const fitting = phone ? 2 : Math.floor((room + gap) / cellW);
+  const cols = Math.min(photoCount, fitting);
+  const rows = Math.ceil(photoCount / cols);
+  // The second column hangs half a tile lower, so it only adds to the height when the
+  // last row reaches that column.
+  const inLastRow = photoCount - (rows - 1) * cols;
+  return {
+    tileW,
+    tileH,
+    gap,
+    cellW,
+    cellH,
+    cols,
+    rows,
+    width: cols * cellW - gap,
+    height: rows * cellH - gap + (inLastRow > 1 ? cellH / 2 : 0),
+  };
+}
+
 // How far up and down the wall may be moved. "max" shows the wall's top just under the
 // header; "min" shows its bottom just above the screen's bottom edge. (If the whole wall
-// fits on the screen, it just sits in the middle.)
+// fits on the screen, it just sits in the middle of the space below the header.)
 function verticalLimits(layout: Layout, viewH: number) {
   const max = TOP_SPACE;
   const min = viewH - BOTTOM_SPACE - layout.height;
   if (min > max) {
-    const middle = (viewH - layout.height) / 2;
+    const middle = (min + max) / 2;
     return { min: middle, max: middle };
   }
   return { min, max };
@@ -116,6 +160,8 @@ function greatestCommonDivisor(a: number, b: number): number {
   return b ? greatestCommonDivisor(b, a % b) : a;
 }
 function photoForTile(tile: number, photoCount: number) {
+  // Each photo shown once: simply keep the shop's own product order.
+  if (MAIN_PHOTOS_ONLY) return tile;
   let step = 7;
   while (step > 1 && greatestCommonDivisor(step, photoCount) !== 1) step--;
   return (tile * step) % photoCount;
@@ -136,7 +182,17 @@ const DRIFT = 0.05;
 
 // The page: waits for the catalogue (usually already loaded), then shows the wall.
 export function HomePage() {
-  const { status, photos, load } = useCatalog();
+  const { status, photos: allPhotos, load } = useCatalog();
+
+  // The photos for the wall: just each colour's first (main) photo, or all of them.
+  // Remembered between renders, so the wall isn't rebuilt for no reason.
+  const photos = useMemo(
+    () =>
+      MAIN_PHOTOS_ONLY
+        ? allPhotos.filter((p) => p.image === p.colorway.images[0])
+        : allPhotos,
+    [allPhotos],
+  );
 
   // Something went wrong loading the products: say so, with a way to try again.
   if (status === "error") {
@@ -188,6 +244,12 @@ function GalleryWall({ photos }: { photos: Photo[] }) {
     index: number;
     from: DOMRect | null;
   } | null>(null);
+  // Whether there is anything to drag to: not when every photo already fits on screen.
+  const { min: lowest, max: highest } = verticalLimits(
+    layout,
+    window.innerHeight,
+  );
+  const canExplore = !MAIN_PHOTOS_ONLY || lowest < highest;
   // Whether the visitor has moved the wall yet (hides the hint once they have).
   const [explored, setExplored] = useState(false);
 
@@ -238,6 +300,8 @@ function GalleryWall({ photos }: { photos: Photo[] }) {
       [];
     for (let row = 0; row < layout.rows; row++) {
       for (let col = 0; col < layout.cols; col++) {
+        // Each photo shown once: leave the rest of the last row empty.
+        if (MAIN_PHOTOS_ONLY && list.length === photos.length) break;
         const photo = photoForTile(row * layout.cols + col, photos.length);
         list.push({ col, row, photo, repeat: seen.has(photo) });
         seen.add(photo);
@@ -259,8 +323,10 @@ function GalleryWall({ photos }: { photos: Photo[] }) {
       const el = tileRefs.current[i];
       if (!el) return;
       const stagger = tile.col % 2 ? cellH / 2 : 0;
-      const x =
-        wrap(tile.col * cellW + offset.current.x + cellW, width) - cellW;
+      // Shown once, the columns stay centred; otherwise they wrap round endlessly.
+      const x = MAIN_PHOTOS_ONLY
+        ? (viewW - width) / 2 + tile.col * cellW
+        : wrap(tile.col * cellW + offset.current.x + cellW, width) - cellW;
       const y = tile.row * cellH + stagger + offset.current.y;
       el.style.transform = `translate3d(${x}px, ${y}px, 0)`;
       const img = imgRefs.current[i];
@@ -589,11 +655,12 @@ function GalleryWall({ photos }: { photos: Photo[] }) {
         </div>
       </main>
 
-      {/* A small hint at the bottom until the visitor first moves the wall. */}
+      {/* A small hint at the bottom until the visitor first moves the wall (never
+          shown when all the photos already fit on the screen). */}
       <p
         aria-hidden="true"
         className={`glass pointer-events-none fixed bottom-6 left-1/2 z-10 -translate-x-1/2 rounded-full px-4 py-2 font-mono text-[0.75rem] uppercase transition-opacity duration-500 ${
-          explored ? "opacity-0" : "opacity-100"
+          explored || !canExplore ? "opacity-0" : "opacity-100"
         }`}
       >
         Drag to explore
